@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <item>
+      <title>Microsoft earnings press release available on Investor Relations website</title>
+      <link>https://news.microsoft.com/source/2026/10/28/results/</link>
+      <pubDate>Wed, 28 Oct 2026 20:08:01 +0000</pubDate>
+    </item>
+    <item>
+      <title>Microsoft announces quarterly earnings release date</title>
+      <link>https://news.microsoft.com/source/2026/10/07/microsoft-announces-quarterly-earnings-release-date-69/</link>
+      <pubDate>Wed, 07 Oct 2026 20:17:43 +0000</pubDate>
+      <content:encoded><![CDATA[
+        <p>REDMOND, Wash. — Oct. 7, 2026 — Microsoft Corp. will publish fiscal year 2027 first-quarter financial results
+        after the close of the market on Wednesday, Oct. 28, 2026. The earnings conference call will be webcast at
+        2:30 p.m. Pacific Time.</p>
+      ]]></content:encoded>
+    </item>
+  </channel>
+</rss>

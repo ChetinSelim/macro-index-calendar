@@ -5,7 +5,7 @@ from datetime import date, datetime, timezone
 import hashlib
 import json
 from urllib.parse import urlparse
-from src.models import CATEGORIES, Event, SourceResult
+from src.models import CATEGORIES, EARNINGS, Event, SourceResult
 
 class IntegrityError(ValueError):
     pass
@@ -43,8 +43,10 @@ def reconcile(results: list[SourceResult], previous: dict | None, now: datetime,
         raise IntegrityError('Each requested category must return exactly one explicit result')
     records, health, changes = {}, {}, []
     for result in results:
-        if result.status not in ('ok', 'partial', 'unavailable'):
+        if result.status not in ('ok', 'partial', 'unavailable', 'pending'):
             raise IntegrityError(f'Unknown source status {result.status}')
+        if result.status == 'pending' and (result.category not in EARNINGS or not result.source_urls or not result.notes):
+            raise IntegrityError('Pending earnings coverage must document its verified official schedule')
         notes = list(result.notes)
         rows = {}
         for event in result.events:
@@ -65,6 +67,8 @@ def reconcile(results: list[SourceResult], previous: dict | None, now: datetime,
             else:
                 semantic[identity] = uid
         prior = {uid:r for uid,r in old.items() if r['category'] == result.category}
+        if result.status == 'pending' and rows:
+            raise IntegrityError('Pending schedule cannot contain upcoming events')
         missing = prior.keys() - rows.keys()
         incoming_verified = now.isoformat() if result.status == 'ok' else result.verified_at
         protected = set()
@@ -79,7 +83,10 @@ def reconcile(results: list[SourceResult], previous: dict | None, now: datetime,
             else:
                 row['verified_at'] = incoming_verified
         # A successful parser suddenly losing a material portion is treated as a broken parser/source.
-        if result.status == 'ok' and prior and len(missing) / len(prior) > .30:
+        # Earnings feeds can legitimately roll a release notice out while its
+        # webcast remains. Retain the missing phase and expose partial coverage;
+        # the material-loss guard remains strict for complete macro schedules.
+        if result.category not in EARNINGS and result.status == 'ok' and prior and len(missing) / len(prior) > .30:
             raise IntegrityError(f'{result.category}: successful source lost {len(missing)}/{len(prior)} future identities; publication blocked')
         for uid in missing:
             rows[uid] = dict(prior[uid], retained=True)
@@ -87,11 +94,13 @@ def reconcile(results: list[SourceResult], previous: dict | None, now: datetime,
         if missing or protected:
             status = 'partial'
             notes.append(f'{len(missing | protected)} previously published future events retained; absent, older or lower-confidence source data did not replace them.')
-        if not rows:
+        if not rows and result.status != 'pending':
             status = 'unavailable'
             notes.append('No upcoming events are currently available for this category. No dates have been invented.')
         last_success = prior_health.get(result.category, {}).get('last_success')
         if result.status == 'ok' and result.events:
+            last_success = now.isoformat()
+        elif result.status == 'pending' and not prior:
             last_success = now.isoformat()
         elif result.verified_at and rows.keys() - (missing | protected):
             last_success = max(filter(None, (last_success, result.verified_at)), key=timestamp, default=None)

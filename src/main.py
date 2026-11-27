@@ -10,13 +10,15 @@ import shutil
 import tempfile
 import yaml
 from dateutil.relativedelta import relativedelta
-from src.models import CATEGORIES, SourceResult
+from src.models import CATEGORIES, REQUIRED_EVENT_CATEGORIES, SourceResult
 from src.state import reconcile, IntegrityError
 from src.calendar import build_calendar, validate_ics
 from src.site import render_site
 from src.sources.http import get
 
 ADAPTERS = {'fomc':['fomc'], 'boe':['boe'], 'bls':['nfp','cpi'], 'bea':['pce'], 'msci':['msci'], 'sp500':['sp500'], 'russell':['russell'], 'options':['options'], 'elections':['elections']}
+ADAPTERS.update(earnings_q4=['earnings_aapl', 'earnings_amzn', 'earnings_nvda', 'earnings_meta'],
+                earnings_other=['earnings_msft', 'earnings_googl', 'earnings_tsla'])
 
 def fetch_one(name, categories, today, horizon):
     try:
@@ -84,12 +86,12 @@ def main():
         results = [r for f in futures for r in f.result()]
     now = datetime.now(timezone.utc).replace(microsecond=0)
     state = reconcile(results, previous, now, horizon, category_horizons=horizons)
-    if previous is None and any(h['count'] == 0 for h in state['health'].values()):
+    if previous is None and any(state['health'][c]['count'] == 0 for c in REQUIRED_EVENT_CATEGORIES):
         raise IntegrityError('Initial publication must contain verified or explicitly labelled fallback events for every category')
     publish(state, args.output, config['base_url'], now)
     for cat,h in state['health'].items():
         logging.info('%s: %s, %d events through %s; verified %s',cat,h['status'],h['count'],h['through'],h['last_success'])
-        if h['status'] != 'ok':
+        if h['status'] not in ('ok', 'pending'):
             print(f'::warning title={cat} source coverage::{" ".join(h["notes"])}')
     logging.info('Validated %d events. Output: %s', len(state['events']), args.output)
 

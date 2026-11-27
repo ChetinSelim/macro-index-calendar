@@ -125,3 +125,74 @@ def test_live_calculation_cannot_replace_prior_confirmed_date():
     assert updated['events'][0]['certainty']=='confirmed'
     assert updated['events'][0]['retained']
     assert updated['health']['russell']['last_success']==NOW.isoformat()
+
+
+def test_pending_earnings_is_verified_empty_schedule_not_source_failure():
+    pending = results()
+    row = next(r for r in pending if r.category == 'earnings_aapl')
+    row.status = 'pending'
+    row.source_urls = ['https://investor.apple.com/']
+    row.notes = ['Official event feed parsed successfully; next earnings not announced.']
+    state = reconcile(pending, None, NOW, HORIZON)
+    health = state['health']['earnings_aapl']
+    assert health['status'] == 'pending'
+    assert health['count'] == 0
+    assert health['last_success'] == NOW.isoformat()
+    failed = results()
+    failure = next(r for r in failed if r.category == 'earnings_aapl')
+    failure.status = 'unavailable'
+    failure.notes = ['HTTP 403; no current verification possible.']
+    after = reconcile(failed, state, NOW + timedelta(days=1), HORIZON)
+    assert after['health']['earnings_aapl']['last_success'] == NOW.isoformat()
+    assert after['health']['earnings_aapl']['status'] == 'unavailable'
+
+
+def test_pending_does_not_delete_announced_earnings_or_refresh_retained_event():
+    earnings = event(category='earnings_aapl', start=date(2027,1,28), key='FY2027-Q1-results')
+    initial = reconcile(results([event(), earnings]), None, NOW, HORIZON)
+    pending = results()
+    row = next(r for r in pending if r.category == 'earnings_aapl')
+    row.status = 'pending'
+    row.source_urls = ['https://investor.apple.com/']
+    row.notes = ['No upcoming earnings found in official feed.']
+    after = reconcile(pending, initial, NOW + timedelta(days=1), HORIZON)
+    saved = next(e for e in after['events'] if e['category'] == 'earnings_aapl')
+    assert saved['start'] == '2027-01-28'
+    assert saved['retained']
+    assert after['health']['earnings_aapl']['status'] == 'partial'
+    assert after['health']['earnings_aapl']['last_success'] == NOW.isoformat()
+
+
+def test_pending_requires_evidence_and_cannot_contain_future_events():
+    values = results()
+    row = next(r for r in values if r.category == 'earnings_aapl')
+    row.status = 'pending'
+    with pytest.raises(IntegrityError, match='document'):
+        reconcile(values, None, NOW, HORIZON)
+    row.source_urls = ['https://investor.apple.com/']
+    row.notes = ['Official event feed checked.']
+    row.events = [event(category='earnings_aapl')]
+    with pytest.raises(IntegrityError, match='cannot contain'):
+        reconcile(values, None, NOW, HORIZON)
+
+
+@pytest.mark.parametrize('day,london_hour', [('2027-03-19',21), ('2027-03-29',22), ('2027-11-03',21), ('2027-11-08',22)])
+def test_pacific_earnings_call_dst_conversion(day,london_hour):
+    call = event(category='earnings_nvda', start=datetime.fromisoformat(day+'T14:00').replace(tzinfo=ZoneInfo('America/Los_Angeles')), key='FY2028-Q1-call')
+    call.phase = 'earnings-call'
+    cal = validate_ics(build_calendar(reconcile(results([call]), None, NOW, HORIZON)['events'], NOW), 1)
+    assert cal.walk('VEVENT')[0].decoded('dtstart').hour == london_hour
+
+
+def test_earnings_notice_rolloff_retains_missing_release_without_blocking_calendar():
+    release = event(category='earnings_nvda', start=date(2027,2,24), key='FY2027-Q4-release')
+    call = event(category='earnings_nvda', start=datetime(2027,2,24,14,tzinfo=ZoneInfo('America/Los_Angeles')), key='FY2027-Q4-call')
+    call.phase = 'earnings-call'
+    original = reconcile(results([event(), release, call]), None, NOW, HORIZON)
+    updated = reconcile(results([event(), call]), original, NOW + timedelta(days=1), HORIZON)
+    rows = {r['key']:r for r in updated['events']}
+    assert rows[release.key]['retained']
+    assert rows[release.key]['verified_at'] == NOW.isoformat()
+    assert rows[call.key]['verified_at'] == (NOW + timedelta(days=1)).isoformat()
+    assert updated['health']['earnings_nvda']['count'] == 2
+    assert updated['health']['earnings_nvda']['status'] == 'partial'

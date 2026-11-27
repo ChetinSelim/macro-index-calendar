@@ -1,0 +1,40 @@
+{
+  "aapl": {"GetEventListResult": [
+    {
+      "Title": "FY 26 Fourth Quarter Results",
+      "StartDate": "11/02/2026 14:00:00",
+      "TimeZone": "PT",
+      "LinkToDetailPage": "/event-details/2026/FY-26-Fourth-Quarter-Results/default.aspx"
+    }
+  ]},
+  "amzn": {"GetEventListResult": [
+    {
+      "Title": "Q3 2026 Amazon.com, Inc. Earnings Conference Call",
+      "StartDate": "10/29/2026 14:00:00",
+      "TimeZone": "PT",
+      "LinkToDetailPage": "/events/event-details/2026/Q3-2026-Amazoncom-Inc-Earnings-Conference-Call/default.aspx"
+    }
+  ]},
+  "nvda": {"GetEventListResult": [
+    {
+      "Title": "UBS Global Technology and AI Conference",
+      "StartDate": "12/01/2026 07:35:00",
+      "TimeZone": "MST",
+      "LinkToDetailPage": "/events-and-presentations/events-and-presentations/event-details/2026/UBS-Global-Technology-and-AI-Conference-2026-v2uBKdJHGN/default.aspx"
+    },
+    {
+      "Title": "NVIDIA 3rd Quarter FY27 Financial Results",
+      "StartDate": "11/17/2026 14:00:00",
+      "TimeZone": "PT",
+      "LinkToDetailPage": "/events-and-presentations/events-and-presentations/event-details/2026/NVIDIA-3rd-Quarter-FY27-Financial-Results/default.aspx"
+    }
+  ]},
+  "meta": {"GetEventListResult": [
+    {
+      "Title": "Q3 2026 Earnings Call",
+      "StartDate": "10/21/2026 13:30:00",
+      "TimeZone": "PST",
+      "LinkToDetailPage": "/investor-events/event-details/2026/Q3-2026-Earnings-Call/default.aspx"
+    }
+  ]}
+}
