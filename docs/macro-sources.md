@@ -18,8 +18,11 @@ filter, not permission to extrapolate dates beyond each institution's schedule.
   The event is the policy decision on the final meeting day, not both meeting
   days. Cross-month meetings use the final month. The prose note currently
   publishes the 25–26 January 2028 meeting. The Fed states that each meeting date
-  is tentative until confirmed at the preceding meeting; future events are
-  conservatively marked provisional. The 14:00 Eastern time policy is official:
+  is tentative until confirmed at the preceding meeting. The adapter now follows
+  the published minutes link for the preceding regular meeting and requires its
+  explicit next-meeting agreement to match the scheduled final day. It prefers
+  HTML and falls back to the linked PDF; elapsed time alone does not confirm dates.
+  All other advance meetings remain provisional. The 14:00 Eastern time policy is official:
   <https://www.federalreserve.gov/newsevents/pressreleases/monetary20130313a.htm>.
 - Bank of England dates:
   <https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates>.
@@ -81,3 +84,21 @@ reviewed fallback itself is based on the official tables cited above.
 
 Official fixture subsets under `data/macro-fixtures` are captured source
 content for tests, not runtime fallback schedules.
+
+## FOMC confirmation correction — 7 December 2026
+
+The [October 2026 minutes](https://www.federalreserve.gov/monetarypolicy/fomcminutes20261028.htm)
+explicitly confirm the 8–9 December meeting. The
+[December calendar](https://www.federalreserve.gov/newsevents/2026-december.htm)
+lists the decision at 14:00 Eastern on 9 December and the separate press
+conference at 14:30. The existing decision event therefore remains 9 December
+2026 at 19:00 Europe/London, with its original UID, but becomes confirmed and
+loses the provisional title prefix. This change does not add a press-conference
+event. January 2027 remains provisional until its own confirmation is available.
+
+The same discovery runs daily for later meetings. A disagreement between the
+calendar date and the preceding minutes blocks publication for review. Temporary
+minutes failure or a missing link cannot downgrade an already confirmed event
+with the same date/time; it is retained with partial source health. Confirmation
+does not transfer to a changed date. Regression tests cover these cases, future
+tentative dates, year/cross-month boundaries, and UID/sequence/ICS preservation.

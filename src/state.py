@@ -77,7 +77,12 @@ def reconcile(results: list[SourceResult], previous: dict | None, now: datetime,
             old_verified = (old_row.get('verified_at') or prior_health.get(result.category, {}).get('last_success')) if old_row else None
             older_fallback = old_row and result.status != 'ok' and timestamp(incoming_verified) < timestamp(old_verified)
             lower_confidence = old_row and result.status != 'ok' and row['certainty'] == 'calculated' and old_row['certainty'] in ('confirmed', 'provisional')
-            if older_fallback or lower_confidence:
+            # A missing minutes link/outage cannot revoke evidence already obtained
+            # for this FOMC date. A genuinely changed date still needs confirmation.
+            fomc_confirmation_lost = (old_row and result.category == 'fomc'
+                                      and old_row['certainty'] == 'confirmed' and row['certainty'] == 'provisional'
+                                      and old_row['start'] == row['start'])
+            if older_fallback or lower_confidence or fomc_confirmation_lost:
                 rows[uid] = dict(old_row, retained=True)
                 protected.add(uid)
             else:

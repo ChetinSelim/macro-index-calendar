@@ -1,11 +1,14 @@
 """Federal Reserve published FOMC decisions, never a generated meeting rule."""
 import calendar
 import re
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timezone
+from io import BytesIO
+from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 from bs4 import BeautifulSoup
 from src.models import Event, SourceResult
 from src.sources.http import get
+from src.state import IntegrityError
 
 URL = 'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm'
 TIME_URL = 'https://www.federalreserve.gov/newsevents/pressreleases/monetary20130313a.htm'
@@ -54,8 +57,81 @@ def parse(html: str) -> list[Event]:
     return events
 
 
+def confirmed_next_date(text: str) -> date:
+    """Read the explicit agreement in minutes, not a generic tentative schedule."""
+    text = ' '.join(text.split())
+    months = '|'.join(calendar.month_name[1:])
+    match = re.search(
+        rf'It was agreed that the next meeting of the Committee would be held on '
+        rf'[^.]+?\b({months})\s+(\d{{1,2}})\s*[-–—]\s*'
+        rf'(?:({months})\s+)?(\d{{1,2}}),\s*(\d{{4}})\.', text, re.I,
+    )
+    if not match:
+        raise ValueError('Minutes contain no recognized explicit next-meeting agreement')
+    year = int(match[5])
+    first_month = MONTHS[match[1].lower()]
+    last_month = MONTHS[(match[3] or match[1]).lower()]
+    first = date(year - int(first_month > last_month), first_month, int(match[2]))
+    last = date(year, last_month, int(match[4]))
+    if not 1 <= (last - first).days <= 2:
+        raise ValueError('Unexpected next-meeting date range in minutes')
+    return last
+
+
+def confirmation_links(html: str, preceding: date) -> list[str]:
+    """Only links actually published by the Fed for the preceding meeting."""
+    links = set()
+    stamp = preceding.strftime('%Y%m%d')
+    paths = {f'/monetarypolicy/fomcminutes{stamp}.htm',
+             f'/monetarypolicy/files/fomcminutes{stamp}.pdf'}
+    for node in BeautifulSoup(html, 'html.parser').select('a[href]'):
+        url = urljoin(URL, node['href'])
+        parts = urlsplit(url)
+        if parts.scheme == 'https' and parts.netloc == 'www.federalreserve.gov' and parts.path in paths:
+            links.add(url)
+    return sorted(links, key=lambda url: url.endswith('.pdf'))
+
+
 def fetch(today: date, horizon: date) -> list[SourceResult]:
-    events = [e for e in parse(get(URL).text) if today <= e.start.date() <= horizon]
+    html = get(URL).text
+    all_events = parse(html)
+    events = [e for e in all_events if today <= e.start.date() <= horizon]
     if not events:
         return [SourceResult('fomc', source_urls=[URL, TIME_URL], status='unavailable', notes=['No published FOMC meetings in requested window.'])]
-    return [SourceResult('fomc', events, [URL, TIME_URL], ['Only published dates included; future meetings marked provisional under the Fed calendar caveat.', f'Published coverage ends {max(e.start.date() for e in events)}; later dates are not inferred.'])]
+    sources = [URL, TIME_URL]
+    notes = ['Only published dates included. Dates remain provisional unless explicitly confirmed in the preceding meeting minutes.',
+             f'Published coverage ends {max(e.start.date() for e in events)}; later dates are not inferred.']
+    upcoming = min(events, key=lambda e: e.start)
+    preceding = max((e.start.date() for e in all_events if e.start.date() < upcoming.start.date()), default=None)
+    links = confirmation_links(html, preceding) if preceding and preceding < today else []
+    errors = []
+    for url in links:
+        sources.append(url)
+        try:
+            response = get(url)
+            if url.endswith('.pdf'):
+                from pypdf import PdfReader
+                text = ' '.join(page.extract_text() or '' for page in PdfReader(BytesIO(response.content)).pages)
+            else:
+                text = BeautifulSoup(response.content.decode('utf-8-sig'), 'html.parser').get_text(' ', strip=True)
+            confirmed = confirmed_next_date(text)
+        except Exception as error:
+            errors.append(f'{url}: {type(error).__name__}: {error}')
+            continue
+        if confirmed != upcoming.start.date():
+            raise IntegrityError('FOMC preceding minutes disagree with the published next meeting date; review required')
+        upcoming.certainty = 'confirmed'
+        upcoming.description = (
+            'Policy statement on the final meeting day at 14:00 America/New_York. '
+            f'Meeting date explicitly confirmed at the preceding meeting. Confirmation: {url}. '
+            f'Time policy: {TIME_URL}'
+        )
+        notes.append(f'{confirmed}: confirmed by {url}.')
+        break
+    failed = bool(links) and upcoming.certainty != 'confirmed'
+    if failed:
+        notes.append('Could not verify preceding-meeting confirmation: ' + '; '.join(errors))
+    elif not links:
+        notes.append('Preceding-meeting minutes are not yet linked; no confirmation is inferred merely from elapsed time.')
+    return [SourceResult('fomc', events, sources, notes, 'partial' if failed else 'ok',
+                         verified_at=datetime.now(timezone.utc).isoformat() if failed else None)]
