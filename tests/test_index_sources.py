@@ -131,3 +131,57 @@ def test_sp_blocked_fallback_remains_degraded(monkeypatch):
     assert result.verified_at == sp500.REVIEWED_AT
     assert len(result.events) == 12
     assert any('not currently verified' in n for n in result.notes)
+
+
+def test_russell_effective_session_replaces_projection_and_survives_outage(monkeypatch):
+    from datetime import timezone
+    from types import SimpleNamespace
+    from src.calendar import build_calendar, validate_ics
+    from src.models import CATEGORIES, SourceResult
+    from src.state import reconcile
+
+    now = datetime(2026, 12, 10, tzinfo=timezone.utc)
+    horizon = date(2027, 6, 30)
+    published, url = russell.SESSION_NOTICES[2026, 12]
+    notice = ('November 13, 2026. The December 2026 semi-annual Russell Reconstitution takes '
+              'effect and the newly recalibrated indexes begin to operate after the US market '
+              'close on Friday, December 11, from the open of US markets on Monday, December 14.')
+    for incomplete in (notice.split(', from the open')[0], notice.replace('November 13, 2026', ''),
+                       notice.replace('December 2026 semi-annual', 'June 2026 semi-annual')):
+        with pytest.raises(ValueError):
+            russell.parse_effective_notice(incomplete, 2026, 12, published, url)
+
+    pages = {russell.URL: russell_fixture()}
+
+    def get(url):
+        if url not in pages:
+            raise ConnectionError('source unavailable')
+        return SimpleNamespace(text=pages[url])
+
+    monkeypatch.setattr(russell, 'get', get)
+
+    def refresh(previous=None):
+        result, = russell.fetch(now.date(), horizon)
+        results = [result if c == 'russell' else SourceResult(c, status='unavailable') for c in CATEGORIES]
+        return reconcile(results, previous, now, horizon)
+
+    def effective(state):
+        row, = (r for r in state['events'] if r['key'] == 'russell:2026-12:effective')
+        return row
+
+    initial = refresh()
+    assert effective(initial)['certainty'] == 'calculated'
+    pages[url] = notice
+    confirmed = refresh(initial)
+    row = effective(confirmed)
+    assert row['uid'] == effective(initial)['uid'] and row['sequence'] == 1
+    assert row['source_url'] == url
+    entries = validate_ics(build_calendar(confirmed['events'], now)).walk('VEVENT')
+    session, = (e for e in entries if '2026 December' in str(e['SUMMARY']) and e['X-EVENT-PHASE'] == 'effective')
+    assert str(session['UID']) == row['uid'] and session['STATUS'] == 'CONFIRMED'
+    assert session.decoded('dtstart') == date(2026, 12, 14)
+    assert any(e['X-EVENT-PHASE'] == 'implementation' and e.decoded('dtstart') == date(2026, 12, 11) for e in entries)
+    assert all(r['certainty'] == 'calculated' for r in confirmed['events'] if ':2027-' in r['key'])
+    del pages[url]
+    retained = effective(refresh(confirmed))
+    assert retained['uid'] == row['uid'] and retained['certainty'] == 'confirmed' and retained['retained']

@@ -14,6 +14,12 @@ from src.sources.options import nth_friday, previous_session, next_session
 
 URL = 'https://www.lseg.com/en/ftse-russell/russell-reconstitution'
 RULE_URL = 'https://www.lseg.com/content/dam/ftse-russell/en_us/documents/ground-rules/russell-us-indexes-construction-and-methodology.pdf'
+# Reviewed cycle-specific press releases. A projection alone cannot confirm a session.
+SESSION_NOTICES = {
+    (2026, 12): (date(2026, 11, 13),
+                 'https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2026/'
+                 'ftse-russell-begins-december-2026-semi-annual-russell-us-indexes-reconstitution'),
+}
 REVIEWED_AT = '2026-11-02T18:35:00+00:00'
 
 
@@ -116,10 +122,32 @@ def parse_announced(html: str) -> list[Event]:
     return events
 
 
+def parse_effective_notice(html, year, month, published, url):
+    text = ' '.join(BeautifulSoup(html, 'html.parser').stripped_strings)
+    text = ' '.join(text.split())
+    cycle = f'{calendar.month_name[month]} {year}'
+    if published.strftime('%B %d, %Y').replace(' 0', ' ') not in text:
+        raise ValueError('Dated Russell notice missing')
+    match = re.search(
+        rf'The {cycle} semi-annual Russell Reconstitution takes effect and the newly '
+        r'recalibrated indexes begin to operate after the US market close on [^.,]+, '
+        r'[^.,]+, from the open of US markets on ([A-Za-z]+), ([A-Za-z]+ [0-9]{1,2})[.]',
+        text, re.I)
+    if not match:
+        raise ValueError('No explicit effective session for this cycle')
+    day = datetime.strptime(f'{match[2]} {year}', '%B %d %Y').date()
+    if day.month != month or day.strftime('%A').lower() != match[1].lower():
+        raise ValueError('Effective session conflicts with notice cycle or weekday')
+    return Event(f'russell:{year}-{month:02d}:effective', 'russell',
+                 f'Russell US {year} {calendar.month_name[month]} reconstitution — effective session',
+                 day, url, f'FTSE Russell confirmed the new indexes take effect at US market open '
+                 f'in its {published.isoformat()} reconstitution notice.', 'confirmed', 'effective')
+
+
 def fetch(today: date, horizon: date) -> list[SourceResult]:
     events = {e.key: e for e in calculate(today, horizon)}
     notes = ['June and December semiannual reconstitution from 2026; older notices mentioning November are superseded.',
-             'Specific live announced phases are confirmed; future cycles and effective-session dates are calculated from the methodology.']
+             'Specific live announced phases are confirmed; effective sessions without explicit notices are calculated from the methodology.']
     verified = None
     try:
         live = parse_announced(get(URL).text)
@@ -141,5 +169,19 @@ def fetch(today: date, horizon: date) -> list[SourceResult]:
         verified = REVIEWED_AT
         notes.append(f'Live methodology refresh incomplete ({type(exc).__name__}: {exc}); '
                      f'projections use rules reviewed at {REVIEWED_AT}, not a fresh official schedule.')
+    urls = [URL, RULE_URL]
+    for (year, month), (published, url) in SESSION_NOTICES.items():
+        if published > today or not (today.year, today.month) <= (year, month) <= (horizon.year, horizon.month):
+            continue
+        urls.append(url)
+        try:
+            session = parse_effective_notice(get(url).text, year, month, published, url)
+        except Exception as exc:
+            notes.append(f'Effective-session notice unavailable or unrecognized: {exc}')
+            continue
+        events.pop(session.key, None)
+        if today <= session.start <= horizon:
+            events[session.key] = session
+            verified = datetime.now(timezone.utc).isoformat()
     return [SourceResult('russell', sorted(events.values(), key=lambda e: (e.start, e.key)),
-                         [URL, RULE_URL], notes, 'partial', verified_at=verified)]
+                         urls, notes, 'partial', verified_at=verified)]
