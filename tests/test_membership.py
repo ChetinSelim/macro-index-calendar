@@ -54,3 +54,13 @@ def test_offline_archive_is_stable_and_escaped(monkeypatch):
     assert '&lt;script&gt;' in m.render(result)
     assert m.archive({'membership': result}, now) == result
     assert len(validate_ics(m.calendar(result), len(rows)).walk('VEVENT')) == len(rows)
+
+
+def test_nasdaq_replacement_uses_dated_notice():
+    article = page("""NEW YORK, Jan. 09, 2026 Nasdaq announced that Example (Nasdaq: ONE),
+    will become a component of the Nasdaq-100 Index prior to market open on Tuesday, January 20, 2026.
+    Example will replace Other (Nasdaq: TWO) in the Nasdaq-100 Index.""")
+    result, = m.nasdaq_rows(article, 'https://example.org')
+    assert result['added'] == ['Example (ONE)']
+    assert result['removed'] == ['Other (TWO)']
+    assert result['date'] == '2026-01-20'

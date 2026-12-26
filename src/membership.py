@@ -18,7 +18,7 @@ from src.sources.russell import URL as RUSSELL_URL
 SP, NDX, MSCI, RUS = 'S&P 500', 'Nasdaq-100', 'MSCI Global Standard', 'Russell 3000'
 SITES = {
     SP: 'https://www.prnewswire.com/news/s%26p-dow-jones-indices/?page=1&pagesize=25',
-    NDX: 'https://ir.nasdaq.com/news-releases',
+    NDX: 'https://ir.nasdaq.com/news-and-events/press-releases',
     MSCI: 'https://www.msci.com/eqb/gimi/stdindex/index_review.html',
     RUS: RUSSELL_URL,
 }
@@ -55,8 +55,8 @@ def sp_rows(page, link):
 
 
 def nasdaq_rows(page, link):
-    body = clean(page)
-    dates = set(re.findall(r'effective (?:prior to|before) (?:the )?market open on (?:\w+, )?(' + MONTH + ')', body, re.I))
+    body = re.sub(r'Nasdaq\s*-\s*100', 'Nasdaq-100', clean(page))
+    dates = set(re.findall(r'(?:prior to|before) (?:the )?market open on (?:\w+, )?(' + MONTH + ')', body, re.I))
     if len(dates) != 1 or 'Nasdaq-100 Index' not in body:
         return []
     stamp = re.search(r'NEW YORK, ([A-Za-z]+)\.? (\d{1,2}, 20\d{2})', body)
@@ -74,6 +74,12 @@ def nasdaq_rows(page, link):
             a, t, b, u = pair.groups()
             row['added'] = [f"{a.split('announced that ')[-1].strip()} ({t})"]
             row['removed'] = [f"{b.strip()} ({u})"]
+    if not row['added'] and not row['removed']:
+        entrant = re.search(r'announced that (.{1,100}?)\s*\(Nasdaq:\s*([A-Z.]+)\),? will become a component of the Nasdaq-100 Index', body)
+        exit_ = re.search(r'will replace (.{1,100}?)\s*\(Nasdaq:\s*([A-Z.]+)\) in the Nasdaq-100 Index', body)
+        if entrant and exit_:
+            row['added'] = [f'{entrant[1]} ({entrant[2]})']
+            row['removed'] = [f'{exit_[1]} ({exit_[2]})']
     return [row] if row['added'] and row['removed'] else []
 
 
@@ -112,7 +118,7 @@ def russell_rows(page):
                  note='After US close. Open the two final lists for names and tickers.')]
 
 
-def discover(index, known):
+def discover(index, known, today):
     url = SITES[index]
     rows = []
     try:
@@ -131,11 +137,22 @@ def discover(index, known):
                 or (index == NDX and '/news-releases/news-release-details/' in parts.path and 'nasdaq-100' in parts.path)):
                 if link not in links:
                     links.append(link)
+        fallback = index == MSCI and not links
+        if fallback:
+            # A missing directory is not evidence of a change. Only accept dates
+            # from a retrieved, recognizable provider report for a past cycle.
+            for year in (today.year, today.year - 1):
+                for month in (11, 8, 5, 2):
+                    cycle = date(year, month, 1)
+                    if cycle <= today:
+                        links.append(urljoin(url, f'MSCI_{cycle:%b%y}_STPublicList.pdf'))
         missed = 0
+        checked = 0
         for link in links[:4]:
             if link in known:
                 continue
             response = get(link)
+            checked += 1
             if index == MSCI:
                 rows.append(msci_row(response.content, link))
             else:
@@ -145,7 +162,9 @@ def discover(index, known):
                 missed += int(not batch)
         if not links:
             return rows, 'No matching links found'
-        return rows, f'{min(4, len(links))} recent links checked · {missed} unparsed'
+        if fallback and not checked:
+            return rows, "Directory unavailable · recent cycles already archived"
+        return rows, f'{checked} new links checked · {missed} unparsed' if checked else 'No new reports found · archive retained'
     except Exception as exc:
         code = getattr(getattr(exc, 'response', None), 'status_code', None)
         return rows, f'Check incomplete · {code or type(exc).__name__}'
@@ -156,12 +175,16 @@ def archive(previous, now):
     existing = (previous or {}).get('membership', {}).get('reviews', [])
     known = {url for row in existing + seeds for url in row['links']}
     with ThreadPoolExecutor(max_workers=4) as pool:
-        checks = dict(zip(SITES, pool.map(lambda i: discover(i, known), SITES)))
+        checks = dict(zip(SITES, pool.map(lambda i: discover(i, known, now.date()), SITES)))
     reviews = {}
     for row in existing + [r for rows, _ in checks.values() for r in rows] + seeds:
         if row['index'] not in SITES or not all(u.startswith('https://') for u in row['links']):
             raise ValueError('Invalid review')
+        # Annual Nasdaq announcements often appear on both IR and Nasdaq.com.
         key = (row['index'], row['date'], row['links'][0])
+        if row['index'] == NDX:
+            symbols = tuple(sorted(n.rsplit('(', 1)[-1] for n in row['added'] + row['removed']))
+            key = (NDX, row['date'], symbols)
         if row['announced'] and row['announced'] > row['date']:
             continue
         reviews[key] = row
