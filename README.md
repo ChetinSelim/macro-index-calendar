@@ -111,3 +111,25 @@ gh run view RUN_ID --log-failed
 ```
 
 When a parser fails, reproduce with its official fixture, inspect the current official source, add a regression test for the real format change, and preserve semantic keys. Never update an offline fallback's `verified_at` without actually rechecking the linked official schedule. Publication is public by design; do not add credentials, personal information or private data.
+
+## Index membership history
+
+[Browse changes](https://chetinselim.github.io/macro-index-calendar/membership.html)
+or subscribe separately to [membership.ics](https://chetinselim.github.io/macro-index-calendar/membership.ics).
+The main schedule links to the archive. The companion calendar uses the date
+specified in each notice (including after-close changes). It keeps past notices.
+A passed date is not independent proof of implementation.
+
+Each build reads reviewed records in `data/membership.json` and retains previously
+published reviews in `state.json`. It checks recent S&P DJI releases on PR Newswire,
+Nasdaq investor releases, MSCI Global Standard review PDFs and the Russell 3000
+final lists. Availability, page layout and coverage vary. Checks are limited to
+four recent matching links per news or MSCI source. The page and
+`membership.json` report missing or unreadable sources. Search covers displayed
+names only. Use linked reports for the complete MSCI and Russell lists. For
+Cloud checks, allow www.prnewswire.com and ir.nasdaq.com in addition to the
+existing calendar hosts. Network failures preserve previously collected notices.
+
+For a reviewed addition or correction, use the index, effective date and first
+source URL as the record key. Include the announcement date when known, and
+identify illustrative subsets in the note. Only publish provider-supported facts.

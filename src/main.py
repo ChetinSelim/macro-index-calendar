@@ -13,6 +13,7 @@ from dateutil.relativedelta import relativedelta
 from src.models import CATEGORIES, REQUIRED_EVENT_CATEGORIES, SourceResult
 from src.state import reconcile, IntegrityError
 from src.calendar import build_calendar, validate_ics
+from src import membership
 from src.site import render_site
 from src.sources.http import get
 
@@ -60,6 +61,13 @@ def publish(state, output, base_url, now):
         (staging/'health.json').write_text(json.dumps({'generated_at':state['generated_at'], 'horizon':state['horizon'], 'categories':state['health']}, indent=2) + '\n')
         (staging/'changes.json').write_text(json.dumps(state['changes'], indent=2) + '\n')
         (staging/'index.html').write_text(render_site(state, base_url))
+        if 'membership' in state:
+            archive = state['membership']
+            feed = membership.calendar(archive)
+            validate_ics(feed, len(archive['reviews']))
+            (staging/'membership.ics').write_bytes(feed)
+            (staging/'membership.json').write_text(json.dumps(archive, indent=2) + '\n')
+            (staging/'membership.html').write_text(membership.render(archive))
         (staging/'.nojekyll').touch()
         if output.exists():
             shutil.rmtree(output)
@@ -85,7 +93,10 @@ def main():
         futures = [pool.submit(fetch_one, name, categories, now.date(), max(horizons[c] for c in categories)) for name,categories in ADAPTERS.items()]
         results = [r for f in futures for r in f.result()]
     now = datetime.now(timezone.utc).replace(microsecond=0)
+    archive = membership.archive(previous, now)
+    membership.enrich(results, archive, config["base_url"])
     state = reconcile(results, previous, now, horizon, category_horizons=horizons)
+    state["membership"] = archive
     if previous is None and any(state['health'][c]['count'] == 0 for c in REQUIRED_EVENT_CATEGORIES):
         raise IntegrityError('Initial publication must contain verified or explicitly labelled fallback events for every category')
     publish(state, args.output, config['base_url'], now)

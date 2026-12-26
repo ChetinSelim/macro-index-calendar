@@ -1,0 +1,41 @@
+[
+  {
+    "index": "S&P 500", "announced": "2026-12-04", "date": "2026-12-21",
+    "added": ["Cheniere Energy (LNG)", "Roivant Sciences (ROIV)"],
+    "removed": ["Alexandria Real Estate Equities (ARE)", "Mosaic (MOS)"],
+    "note": "Before the open. Quarterly review of company size across the US indices.",
+    "links": ["https://www.prnewswire.com/news-releases/cheniere-energy-and-roivant-sciences-set-to-join-sp-500-others-to-join-sp-midcap-400-and-sp-smallcap-600-302958354.html"]
+  },
+  {
+    "index": "S&P 500", "announced": "2026-12-01", "date": "2026-12-04",
+    "added": ["Rocket Companies (RKT)"], "removed": ["Bio-Techne (TECH)"],
+    "note": "Before the open. Merck KGaA announced an acquisition of Bio-Techne.",
+    "links": ["https://www.prnewswire.com/news-releases/rocket-companies-set-to-join-sp-500-302954599.html"]
+  },
+  {
+    "index": "Nasdaq-100", "announced": "2026-12-11", "date": "2026-12-21",
+    "added": ["Anthropic (ANT)", "General Motors (GM)", "Hilton Worldwide (HLT)", "Kimberly-Clark (KMB)", "Medline (MDLN)"],
+    "removed": ["Alnylam Pharmaceuticals (ALNY)", "CoreWeave (CRWV)", "DexCom (DXCM)", "Microchip Technology (MCHP)", "Old Dominion Freight Line (ODFL)"],
+    "note": "Annual reconstitution before the open.",
+    "links": ["https://www.nasdaq.com/press-release/nasdaq-announces-annual-reconstitution-nasdaq-100-indexr-2026-12-12"]
+  },
+  {
+    "index": "Russell 3000", "announced": "2026-12-11", "date": "2026-12-11",
+    "added": ["Accelevation Holdings (ACCV)", "AerCap Holdings (AER)", "Anthropic (ANT)"],
+    "removed": ["Acumen Pharmaceuticals (ABOS)", "Aemetis (AMTX)", "AirSculpt Technologies (AIRS)"],
+    "note": "After US close. Selected examples from the final lists. See both PDFs for all names.",
+    "links": ["https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-additions-20261211.pdf", "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-deletions-20261211.pdf"]
+  },
+  {
+    "index": "MSCI Global Standard", "announced": "2026-11-11", "date": "2026-11-30",
+    "added": ["Moderna (USA)"], "removed": ["Annaly Capital Management (USA)", "Carlyle Group (USA)"],
+    "note": "At local close. Selected US examples. See the report for all countries and securities.",
+    "links": ["https://www.msci.com/eqb/gimi/stdindex/MSCI_Nov26_STPublicList.pdf"]
+  },
+  {
+    "index": "MSCI Global Standard", "announced": "2026-08-12", "date": "2026-08-31",
+    "added": ["Carpenter Technology (USA)", "Roivant Sciences (USA)"], "removed": ["Allegion (USA)", "Clorox (USA)"],
+    "note": "At local close. Selected US examples. See the report for all countries and securities.",
+    "links": ["https://www.msci.com/eqb/gimi/stdindex/MSCI_Aug26_STPublicList.pdf"]
+  }
+]
