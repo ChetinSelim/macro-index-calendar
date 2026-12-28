@@ -91,8 +91,17 @@ def reconcile(results: list[SourceResult], previous: dict | None, now: datetime,
         # Earnings feeds can legitimately roll a release notice out while its
         # webcast remains. Retain the missing phase and expose partial coverage;
         # the material-loss guard remains strict for complete macro schedules.
-        if result.category not in EARNINGS and result.status == 'ok' and prior and len(missing) / len(prior) > .30:
-            raise IntegrityError(f'{result.category}: successful source lost {len(missing)}/{len(prior)} future identities; publication blocked')
+        # The monthly minutes page has a shorter window than the meeting
+        # schedule. Missing minutes are retained, but never dilute the guard
+        # on policy decisions, even when the minutes page alone failed.
+        required = prior.keys()
+        check_loss = result.category not in EARNINGS and result.status == 'ok'
+        if result.category == 'fomc':
+            required = {uid for uid, row in prior.items() if row['phase'] != 'minutes'}
+            check_loss = check_loss or any(row['phase'] != 'minutes' for row in rows.values())
+        lost = len(required & missing)
+        if check_loss and required and lost / len(required) > .30:
+            raise IntegrityError(f'{result.category}: successful source lost {lost}/{len(required)} future identities; publication blocked')
         for uid in missing:
             rows[uid] = dict(prior[uid], retained=True)
         status = result.status

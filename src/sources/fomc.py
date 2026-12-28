@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from bs4 import BeautifulSoup
 from src.models import Event, SourceResult
 from src.sources.http import get
+from src.sources.fomc_minutes import append_releases
 from src.state import IntegrityError
 
 URL = 'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm'
@@ -95,11 +96,20 @@ def confirmation_links(html: str, preceding: date) -> list[str]:
 def fetch(today: date, horizon: date) -> list[SourceResult]:
     html = get(URL).text
     all_events = parse(html)
+    result = decision_schedule(html, all_events, today, horizon)
+    incomplete = append_releases(result, all_events, today, horizon, get)
+    if result.events and (incomplete or result.status == 'unavailable'):
+        result.status = 'partial'
+        result.verified_at = datetime.now(timezone.utc).isoformat()
+    return [result]
+
+
+def decision_schedule(html, all_events, today, horizon):
     events = [e for e in all_events if today <= e.start.date() <= horizon]
     if not events:
-        return [SourceResult('fomc', source_urls=[URL, TIME_URL], status='unavailable', notes=['No published FOMC meetings in requested window.'])]
+        return SourceResult('fomc', source_urls=[URL, TIME_URL], status='unavailable', notes=['No published FOMC meetings in requested window.'])
     sources = [URL, TIME_URL]
-    notes = ['Only published dates included. Dates remain provisional unless explicitly confirmed in the preceding meeting minutes.',
+    notes = ['Only published dates included. Decision dates remain provisional unless explicitly confirmed in the preceding meeting minutes.',
              f'Published coverage ends {max(e.start.date() for e in events)}; later dates are not inferred.']
     upcoming = min(events, key=lambda e: e.start)
     preceding = max((e.start.date() for e in all_events if e.start.date() < upcoming.start.date()), default=None)
@@ -133,5 +143,5 @@ def fetch(today: date, horizon: date) -> list[SourceResult]:
         notes.append('Could not verify preceding-meeting confirmation: ' + '; '.join(errors))
     elif not links:
         notes.append('Preceding-meeting minutes are not yet linked; no confirmation is inferred merely from elapsed time.')
-    return [SourceResult('fomc', events, sources, notes, 'partial' if failed else 'ok',
-                         verified_at=datetime.now(timezone.utc).isoformat() if failed else None)]
+    return SourceResult('fomc', events, sources, notes, 'partial' if failed else 'ok',
+                         verified_at=datetime.now(timezone.utc).isoformat() if failed else None)

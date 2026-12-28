@@ -26,6 +26,9 @@ HORIZON = date(2028, 5, 2)
 def mock_sources(monkeypatch, text=AGREEMENT, blocked=False, calendar=CALENDAR):
     calls = []
     def get(url):
+        if '/newsevents/' in url:
+            month = datetime.strptime(url.split('/')[-1], '%Y-%B.htm')
+            return SimpleNamespace(text=f'<div class="row-title"><h4>{month:%B %Y}</h4></div>')
         calls.append(url)
         if url == fomc.URL:
             return SimpleNamespace(text=calendar)

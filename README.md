@@ -22,6 +22,7 @@ The macro/index horizon is the next 18 months. US elections use a separate rolli
 | Category | Primary format and scope | Fallback / limitation |
 |---|---|---|
 | FOMC | Federal Reserve meeting-calendar HTML, final meeting day, 14:00 New York | Explicit next-meeting agreement in linked preceding-meeting minutes confirms that date; other advance dates stay provisional |
+| FOMC minutes | Federal Reserve monthly calendar, explicit release day and New York time matched to a two-day meeting | Current and next month only. No three-week projection. A scheduled release does not confirm the next policy decision. Previously verified upcoming releases are retained on outages. |
 | Bank of England | Official MPC date tables; 12:00 Europe/London | No dates beyond published tables |
 | US Non-Farm Payrolls | Official BLS ICS; Employment Situation | Official HTML, then explicitly dated reviewed official schedule if automated access is blocked |
 | US CPI | Official BLS ICS; Consumer Price Index | Same independently reported fallback as NFP |
