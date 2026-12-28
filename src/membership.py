@@ -85,11 +85,15 @@ def nasdaq_rows(page, link):
 
 def msci_row(pdf, link):
     text = PdfReader(BytesIO(pdf)).pages[0].extract_text()
-    stamp = re.search(r'Geneva, (' + MONTH + ')', text)
-    close = re.search(r'close of (?:business on )?(' + MONTH + ')', text)
-    if not stamp or not close or 'MSCI GLOBAL STANDARD INDEXES' not in text:
-        raise ValueError('Unrecognized review')
-    return dict(index=MSCI, announced=day(stamp[1]), date=day(close[1]), links=[link],
+    stamps = {day(v) for v in re.findall(r'Geneva, (' + MONTH + ')', text)}
+    closes = {day(v) for v in re.findall(r'close of (?:business on )?(' + MONTH + ')', text)}
+    if len(stamps) != 1 or len(closes) != 1 or 'MSCI GLOBAL STANDARD INDEXES' not in text:
+        raise ValueError('Unrecognized or ambiguous review')
+    announced, effective = stamps.pop(), closes.pop()
+    expected = date.fromisoformat(effective).strftime('MSCI_%b%y_STPublicList.pdf')
+    if announced > effective or not urlsplit(link).path.endswith('/' + expected):
+        raise ValueError('Review dates do not match the requested cycle')
+    return dict(index=MSCI, announced=announced, date=effective, links=[link],
                 added=[], removed=[], note='At local close. Open the report for changes by country.')
 
 
@@ -118,56 +122,88 @@ def russell_rows(page):
                  note='After US close. Open the two final lists for names and tickers.')]
 
 
-def discover(index, known, today):
+def _error_label(exc):
+    return str(getattr(getattr(exc, 'response', None), 'status_code', None)
+               or type(exc).__name__)
+
+
+def _report_links(index, page, today):
     url = SITES[index]
+    links = []
+    for a in page.select('a[href]'):
+        try:
+            parts = urlsplit(urljoin(url, a['href']))
+        except ValueError:
+            continue  # Malformed unrelated anchor in the provider directory.
+        link = parts._replace(fragment='').geturl()
+        if parts.scheme != 'https' or parts.netloc != urlsplit(url).netloc:
+            continue
+        if ((index == MSCI and re.fullmatch(r'/eqb/gimi/stdindex/MSCI_\w{3}\d\d_STPublicList.pdf', parts.path))
+            or (index == SP and '/news-releases/' in parts.path and 'sp-500' in parts.path)
+            or (index == NDX and '/news-releases/news-release-details/' in parts.path and 'nasdaq-100' in parts.path)):
+            if link not in links:
+                links.append(link)
+    fallback = index == MSCI and not links
+    if fallback:
+        # A missing directory is not evidence of a change. Only accept dates
+        # from a retrieved, recognizable provider report for a past cycle.
+        for year in (today.year, today.year - 1):
+            for month in (11, 8, 5, 2):
+                cycle = date(year, month, 1)
+                if cycle <= today:
+                    links.append(urljoin(url, f'MSCI_{cycle:%b%y}_STPublicList.pdf'))
+    return links[:4], fallback
+
+
+def discover(index, known, today):
     rows = []
+    failures = []
     try:
-        page = BeautifulSoup(get(url).text, 'html.parser')
+        page = BeautifulSoup(get(SITES[index]).text, 'html.parser')
         if index == RUS:
             rows = russell_rows(page)
             return rows, 'Final lists found' if rows else 'No matching final lists found'
-        links = []
-        for a in page.select('a[href]'):
-            link = urljoin(url, a['href'])
-            parts = urlsplit(link)
-            if parts.scheme != 'https' or parts.netloc != urlsplit(url).netloc:
-                continue
-            if ((index == MSCI and re.fullmatch(r'/eqb/gimi/stdindex/MSCI_\w{3}\d\d_STPublicList.pdf', parts.path))
-                or (index == SP and '/news-releases/' in parts.path and 'sp-500' in parts.path)
-                or (index == NDX and '/news-releases/news-release-details/' in parts.path and 'nasdaq-100' in parts.path)):
-                if link not in links:
-                    links.append(link)
-        fallback = index == MSCI and not links
-        if fallback:
-            # A missing directory is not evidence of a change. Only accept dates
-            # from a retrieved, recognizable provider report for a past cycle.
-            for year in (today.year, today.year - 1):
-                for month in (11, 8, 5, 2):
-                    cycle = date(year, month, 1)
-                    if cycle <= today:
-                        links.append(urljoin(url, f'MSCI_{cycle:%b%y}_STPublicList.pdf'))
-        missed = 0
-        checked = 0
-        for link in links[:4]:
-            if link in known:
-                continue
+    except Exception as exc:
+        # A transient directory outage need not hide independently available
+        # public reports. Respect explicit access denials and rate limits.
+        label = _error_label(exc)
+        if index != MSCI or label not in ('500', '502', '503', '504'):
+            return rows, f'Check incomplete · {label}'
+        failures.append(f'directory {label}')
+        page = BeautifulSoup('', 'html.parser')
+
+    links, fallback = _report_links(index, page, today)
+    if not links:
+        return rows, 'No matching links found'
+    checked = 0
+    for link in links:
+        if link in known:
+            continue
+        checked += 1
+        try:
             response = get(link)
-            checked += 1
             if index == MSCI:
-                rows.append(msci_row(response.content, link))
+                batch = [msci_row(response.content, link)]
             else:
                 article = BeautifulSoup(response.text, 'html.parser')
                 batch = (sp_rows if index == SP else nasdaq_rows)(article, link)
-                rows.extend(batch)
-                missed += int(not batch)
-        if not links:
-            return rows, 'No matching links found'
-        if fallback and not checked:
-            return rows, "Directory unavailable · recent cycles already archived"
-        return rows, f'{checked} new links checked · {missed} unparsed' if checked else 'No new reports found · archive retained'
-    except Exception as exc:
-        code = getattr(getattr(exc, 'response', None), 'status_code', None)
-        return rows, f'Check incomplete · {code or type(exc).__name__}'
+            if not batch:
+                failures.append('unparsed')
+            for row in batch:
+                if row['announced'] and row['announced'] > min(today.isoformat(), row['date']):
+                    failures.append('invalid announcement date')
+                    continue
+                rows.append(row)
+        except Exception as exc:
+            label = _error_label(exc)
+            failures.append(label)
+            if label in ('401', '403', '429'):
+                break
+    if failures:
+        return rows, f"Check incomplete · {checked} new links checked · {', '.join(failures)}"
+    if fallback and not checked:
+        return rows, 'Directory unavailable · recent cycles already archived'
+    return rows, f'{checked} new links checked' if checked else 'No new reports found · archive retained'
 
 
 def archive(previous, now):
