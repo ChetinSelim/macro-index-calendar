@@ -48,6 +48,62 @@ def check_feed(folder, state):
         raise ValueError('Change log differs from calendar state')
 
 
+def compare_membership(previous, archive, folder):
+    """Check one upgrade, including old public rows without explicit UIDs."""
+    from src import membership
+    from src.membership_history import _values
+
+    def keyed_reviews(data):
+        rows = {membership.uid(row): row for row in data['reviews']}
+        if len(rows) != len(data['reviews']):
+            raise ValueError('Duplicate membership UID')
+        return rows
+
+    old, new = keyed_reviews(previous), keyed_reviews(archive)
+    if old.keys() - new.keys():
+        raise ValueError('Lost a prior membership UID')
+    if json.loads((folder / 'membership.json').read_text()) != archive:
+        raise ValueError('Membership JSON differs from state')
+    if (folder / 'membership.html').read_text() != membership.render(archive):
+        raise ValueError('Membership page differs from state')
+    raw = (folder / 'membership.ics').read_bytes()
+    # Compare the actual wire format too. The ICS reader decodes %2C in
+    # provider links, making parsed URL strings unsuitable for exact checks.
+    if raw != membership.calendar(archive):
+        raise ValueError('Membership ICS differs from state')
+    items = {str(e['uid']): e for e in validate_ics(raw, len(new)).walk('VEVENT')}
+    added, revisions = [], []
+    for uid, row in new.items():
+        event = items.get(uid)
+        start = date.fromisoformat(row['date'])
+        seq = row.get('sequence', 0)
+        if (event is None or event.get('sequence', 0) != seq
+                or event.decoded('DTSTART') != start or event.decoded('DTEND') != start + timedelta(days=1)
+                or event.walk('VALARM')[0].decoded('TRIGGER') != -timedelta(days=1)
+                or (event.get('STATUS') == 'TENTATIVE') != row.get('disputed', False)):
+            raise ValueError(f'Membership ICS differs for {uid}')
+        entry = dict(index=row['index'], date=row['date'], uid=uid)
+        if uid not in old:
+            if seq or row.get('history'):
+                raise ValueError(f'New membership entry has prior revisions: {uid}')
+            added.append(entry)
+            continue
+        prior = old[uid]
+        before, after = _values(prior), _values(row)
+        fields = [key for key in before if before[key] != after[key]]
+        if seq != prior.get('sequence', 0) + int(bool(fields)):
+            raise ValueError(f'Unexpected membership sequence for {uid}')
+        history, prior_history = row.get('history', []), prior.get('history', [])
+        if fields:
+            if (not history or history[:-1] != prior_history or _values(history[-1]) != before
+                    or history[-1]['sequence'] != prior.get('sequence', 0)):
+                raise ValueError(f'Lost membership revision history for {uid}')
+            revisions.append(dict(entry, fields=fields, sequence=seq))
+        elif history != prior_history:
+            raise ValueError(f'Unexpected membership history change for {uid}')
+    return dict(total=len(new), unchanged=len(old) - len(revisions), added=added, revisions=revisions)
+
+
 def compare(previous, folder):
     state = json.loads((folder / 'state.json').read_text())
     old, new = keyed(previous), keyed(state)
@@ -66,8 +122,14 @@ def compare(previous, folder):
             revisions.append({'key': key, 'uid': after['uid'], 'changes': {
                 field: [before.get(field), after.get(field)] for field in fields
                 if before.get(field) != after.get(field)}})
-    return dict(total=len(new), unchanged=len(common) - len(revisions), revisions=revisions,
+    report = dict(total=len(new), unchanged=len(common) - len(revisions), revisions=revisions,
                 added=sorted(new.keys() - old.keys()), removed=sorted(old.keys() - new.keys()))
+    if 'membership' in previous and 'membership' not in state:
+        raise ValueError('Missing membership archive')
+    if 'membership' in state:
+        report['membership'] = compare_membership(previous.get('membership', {'reviews': []}),
+                                                   state['membership'], folder)
+    return report
 
 
 if __name__ == '__main__':

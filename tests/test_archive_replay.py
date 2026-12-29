@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 import json
 import sys
 
+from scripts.check_schedule import compare
 from src import main, membership
 from src.calendar import validate_ics
 from src.models import CATEGORIES, Event, SourceResult
@@ -49,6 +50,10 @@ def test_archive_upgrade_and_correction_through_public_files(tmp_path, monkeypat
         folder = tmp_path / str(step)
         monkeypatch.setattr(sys, 'argv', ['src.main', '--previous', str(prior), '--output', str(folder)])
         main.main()
+        report = compare(json.loads(prior.read_text()), folder)
+        assert report['unchanged'] == 1 and report['membership']['total'] == 1
+        assert not report['membership']['added']
+        assert [r['fields'] for r in report['membership']['revisions']] == ([['date']] if step == 2 else [])
         prior = folder / 'state.json'
         current = json.loads(prior.read_text())
         assert current['health'] == json.loads((folder / 'health.json').read_text())['categories']
