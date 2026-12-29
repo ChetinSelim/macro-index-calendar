@@ -46,3 +46,12 @@ def test_russell_additions_and_deletions_must_not_be_swapped():
     row['links'][:2] = reversed(row['links'][:2])
     with pytest.raises(ValueError):
         list(match_reports(rows, evidence))
+
+
+def test_russell_examples_require_each_symbol_to_follow_the_right_name():
+    from scripts.verify_membership_evidence import verify_russell_examples
+    text = 'FIRST INDUSTRIES NV\nONE\nIndustrials\nSECOND LTD\nTWO\nTechnology'
+    verify_russell_examples(['First Industries (ONE)', 'Second Ltd (TWO)'], text)
+    for bad in ('First Industries (TWO)', 'Unrelated (ONE)', 'First Industries (ON)', 'Second Ltd'):
+        with pytest.raises(ValueError):
+            verify_russell_examples([bad], text)

@@ -43,6 +43,21 @@ def match_reports(rows, evidence):
         raise ValueError('Unreferenced review evidence')
 
 
+def verify_russell_examples(examples, text):
+    """The reviewed PDF rows put each ticker immediately after its name."""
+    tokens = ' '.join(re.findall(r'[A-Z0-9]+', text.upper()))
+    for example in examples:
+        match = re.fullmatch(r'(.+) \(([A-Z0-9.]+)\)', example)
+        if not match:
+            raise ValueError(f'Missing Russell symbol: {example}')
+        company, symbol = (' '.join(re.findall(r'[A-Z0-9]+', part.upper()))
+                           for part in match.groups())
+        # Selected labels omit some legal suffixes used in the source.
+        pair = rf'\b{re.escape(company)} (?:INC |NV |PBC |HOLDING )?{re.escape(symbol)}\b'
+        if not company or not symbol or not re.search(pair, tokens):
+            raise ValueError(f'Name and symbol pair missing from cited Russell page: {example}')
+
+
 def verify_pdf(row, item, payload):
     if sha256(payload).hexdigest() != item['sha256']:
         raise ValueError('PDF differs from the reviewed copy. Inspect revisions before accepting it.')
@@ -58,10 +73,7 @@ def verify_pdf(row, item, payload):
         if 'Russell 3000' not in text or item['scope'] not in text.lower():
             raise ValueError('Incorrect Russell list or direction')
         side = 'added' if item['scope'] == 'additions' else 'removed'
-        for example in row[side]:
-            symbol = re.search(r'\(([A-Z0-9.]+)\)$', example)
-            if not symbol or symbol[1] not in text.split():
-                raise ValueError(f'Example missing from cited Russell page: {example}')
+        verify_russell_examples(row[side], text)
 
 
 def main():
