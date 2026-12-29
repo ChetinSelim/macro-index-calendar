@@ -136,6 +136,9 @@ Standard report with a single effective date matching the requested cycle.
 For Cloud checks, allow www.prnewswire.com and ir.nasdaq.com in addition to the
 existing calendar hosts. Network failures preserve previously collected notices.
 
-For a reviewed addition or correction, use the index, effective date and first
-source URL as the record key. Include the announcement date when known, and
-identify illustrative subsets in the note. Only publish provider-supported facts.
+For a new reviewed addition, use the index, effective date and first source
+URL as the initial record key. To correct a date or replace a source link,
+edit the existing seed and set `supersedes` to its original membership UID.
+Include the announcement date when known, and identify illustrative subsets.
+See [membership revision rules](docs/index-sources.md#membership-revisions)
+for identity, evidence and review limits.

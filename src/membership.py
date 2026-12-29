@@ -1,7 +1,7 @@
 """Archive dated provider notices independently of the rolling schedule."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
-from hashlib import sha256
+from src.membership_history import reconcile_reviews, uid
 from html import escape
 from io import BytesIO
 import json
@@ -40,18 +40,68 @@ def clean(node):
 
 def sp_rows(page, link):
     """Scope every change to its own index row in multi-index releases."""
-    stamp = re.search(r'NEW YORK, ([A-Za-z]+)\.? (\d{1,2}, 20\d{2})', clean(page))
+    datelines = re.findall(r'NEW YORK\s*,\s*([A-Za-z]+)\.?\s+(\d{1,2}\s*,\s*20\d{2})', clean(page))
+    stamps = {day(month + ' ' + re.sub(r'\s*,\s*', ', ', rest)) for month, rest in datelines}
+    if len(stamps) > 1:
+        raise ValueError('Conflicting S&P datelines')
+    announced = next(iter(stamps), None)
     groups = {}
+    actions = {}
     for tr in page.select('tr'):
         cells = [clean(td) for td in tr.select('td')]
-        if len(cells) < 5 or cells[1] != SP or cells[2] not in ('Addition', 'Deletion'):
+        if len(cells) < 2 or cells[1] != SP:
             continue
+        if (len(cells) < 5 or cells[2] not in ('Addition', 'Deletion')
+                or not cells[3] or not re.fullmatch(r'[A-Z][A-Z0-9.-]{0,11}', cells[4])):
+            raise ValueError('Incomplete S&P 500 table row')
         key = day(cells[0].replace('.', ''))
+        name, ticker = cells[3:5]
+        action = key, cells[2], name
+        if ticker in actions:
+            if actions[ticker] != action:
+                raise ValueError('Conflicting S&P 500 movement')
+            continue
+        actions[ticker] = action
         row = groups.setdefault(key, dict(index=SP, date=key, links=[link],
-            announced=day(' '.join(stamp.groups())) if stamp else None,
-            added=[], removed=[], note='S&P DJI notice. See the release for the reason and timing.'))
-        row['added' if cells[2] == 'Addition' else 'removed'].append(f'{cells[3]} ({cells[4]})')
+            announced=announced, added=[], removed=[],
+            note='S&P DJI notice. See the release for the reason and timing.'))
+        row['added' if cells[2] == 'Addition' else 'removed'].append(f'{name} ({ticker})')
     return list(groups.values())
+
+
+_NASDAQ_COUNT = {word: i for i, word in enumerate(
+    'zero one two three four five six seven eight nine ten eleven twelve'.split())}
+_NASDAQ_LIST = re.compile(
+    r'(?:(?:the following )?(?P<count>\w+) companies |companies )?'
+    r'will be (?P<side>added to|removed from) the index\s*:\s*(?P<names>.+)', re.I)
+_NASDAQ_TICKER = r'\(\s*Nasdaq:\s*([A-Z][A-Z0-9.-]{0,11})\s*\)'
+
+
+def _nasdaq_lists(page):
+    sides = {}
+    for p in page.select('p'):
+        match = _NASDAQ_LIST.search(clean(p))
+        if not match:
+            continue
+        key = 'added' if match['side'].lower() == 'added to' else 'removed'
+        if key in sides:
+            raise ValueError('Ambiguous Nasdaq list')
+        text = match['names']
+        names = []
+        end = 0
+        for ticker in re.finditer(_NASDAQ_TICKER, text):
+            name = re.sub('^and ', '', text[end:ticker.start()].strip(', '))
+            if not name or '(' in name or ')' in name:
+                raise ValueError('Unrecognized Nasdaq company name')
+            names.append(f'{name} ({ticker[1]})')
+            end = ticker.end()
+        count = (match['count'] or '').lower()
+        expected = int(count) if count.isdigit() else _NASDAQ_COUNT.get(count)
+        if (not names or text[end:].strip(' .') or
+                (count and expected != len(names))):
+            raise ValueError('Incomplete Nasdaq change list')
+        sides[key] = names
+    return sides
 
 
 def nasdaq_rows(page, link):
@@ -63,24 +113,39 @@ def nasdaq_rows(page, link):
     row = dict(index=NDX, date=day(dates.pop()), links=[link],
                announced=day(' '.join(stamp.groups())) if stamp else None,
                note='Before market open. See Nasdaq’s release for details.')
-    for key, phrase in [('added', 'added to'), ('removed', 'removed from')]:
-        block = next((clean(p).split('index:', 1)[1] for p in page.select('p')
-                      if f'will be {phrase} the index:' in clean(p)), '')
-        names = re.findall(r'([^()]+?)\s*\(Nasdaq:\s*([A-Z.]+)\)', block)
-        row[key] = [f"{re.sub('^and ', '', name.strip(', '))} ({ticker})" for name, ticker in names]
-    if not row['added'] and not row['removed']:
-        pair = re.search(r'([^()]+)\(Nasdaq:\s*([A-Z.]+)\) will replace ([^()]+)\(Nasdaq:\s*([A-Z.]+)\) in the Nasdaq-100 Index', body)
-        if pair:
-            a, t, b, u = pair.groups()
-            row['added'] = [f"{a.split('announced that ')[-1].strip()} ({t})"]
-            row['removed'] = [f"{b.strip()} ({u})"]
-    if not row['added'] and not row['removed']:
-        entrant = re.search(r'announced that (.{1,100}?)\s*\(Nasdaq:\s*([A-Z.]+)\),? will become a component of the Nasdaq-100 Index', body)
-        exit_ = re.search(r'will replace (.{1,100}?)\s*\(Nasdaq:\s*([A-Z.]+)\) in the Nasdaq-100 Index', body)
-        if entrant and exit_:
-            row['added'] = [f'{entrant[1]} ({entrant[2]})']
-            row['removed'] = [f'{exit_[1]} ({exit_[2]})']
-    return [row] if row['added'] and row['removed'] else []
+    sides = _nasdaq_lists(page)
+    if sides:
+        if len(sides) != 2:
+            return []
+        tickers = [name.rsplit('(', 1)[1] for names in sides.values() for name in names]
+        if len(tickers) != len(set(tickers)):
+            raise ValueError('Duplicate Nasdaq movement')
+        return [dict(row, **sides)]
+
+    issuer = r'([^()]{1,100}?)\s*' + _NASDAQ_TICKER
+    pair = re.search(r'(?:^|announced that )' + issuer + r' will replace ' + issuer +
+                     r' in the Nasdaq-100 Index', body)
+    if pair:
+        a, t, b, u = pair.groups()
+        if t == u:
+            return []
+        return [dict(row, added=[f'{a.strip()} ({t})'], removed=[f'{b.strip()} ({u})'])]
+    entrant = re.search(r'announced that ' + issuer +
+                        r',? will become a component of the Nasdaq-100 Index', body)
+    if not entrant:
+        return []
+    row['added'] = [f'{entrant[1].strip()} ({entrant[2]})']
+    exit_ = re.search(r'will replace ' + issuer + r' in the Nasdaq-100 Index', body)
+    if exit_:
+        if exit_[2] == entrant[2]:
+            return []
+        return [dict(row, removed=[f'{exit_[1].strip()} ({exit_[2]})'])]
+    # A dated standalone notice can explicitly announce only an addition.
+    # Never infer a deletion or accept a partly parsed replacement.
+    if (not stamp or re.search(r'\b(replace\w*|remov\w*|delet\w*|reconstitution)\b', body, re.I)
+            or not re.match(r'\s*(?:®\s*)?(?:prior to|before) (?:the )?market open on ', body[entrant.end():])):
+        return []
+    return [dict(row, removed=[], note='Before market open. Only an addition is specified in this notice.')]
 
 
 def msci_row(pdf, link):
@@ -99,23 +164,34 @@ def msci_row(pdf, link):
 
 def russell_rows(page):
     text = clean(page)
-    match = re.search(r'(June|December) (20\d\d) Final index additions and deletions', text, re.I)
-    if not match:
+    cycles = set(re.findall(r'(June|December) (20\d\d) Final index additions and deletions', text, re.I))
+    if len(cycles) != 1:
         return []
-    month, year = match.groups()
-    close = re.search(r'take effect after US market close on (' + month + r' \d{1,2})\b', text, re.I)
-    if not close:
+    month, year = cycles.pop()
+    closes = set(re.findall(r'take effect after US market close on (' + month +
+                            r' \d{1,2})\b(?:,? (20\d\d)\b)?', text, re.I))
+    if len(closes) != 1:
+        return []
+    close, stated_year = closes.pop()
+    if stated_year and stated_year != year:
         return []
     links = {}
     for a in page.select('a[href]'):
         m = re.fullmatch(r'/content/dam/ftse-russell/[\w/-]+/ru3000-(additions|deletions)-(\d{8})\.pdf', a['href'])
-        if m and 'final index' in clean(a).lower():
-            links[m[1]] = (m[2], urljoin(RUSSELL_URL, a['href']))
+        if not m or 'final index' not in clean(a).lower():
+            continue
+        label = clean(a).lower()
+        if 'final index ' + m[1] not in label:
+            return []
+        report = (m[2], urljoin(RUSSELL_URL, a['href']))
+        if m[1] in links and links[m[1]] != report:
+            return []
+        links[m[1]] = report
     if len(links) != 2 or links['additions'][0] != links['deletions'][0]:
         return []
     stamp = datetime.strptime(links['additions'][0], '%Y%m%d').date()
-    effective = day(f'{close[1]}, {year}')
-    if stamp.isoformat()[:7] != effective[:7]:
+    effective = day(f'{close}, {year}')
+    if stamp.isoformat()[:7] != effective[:7] or stamp.isoformat() > effective:
         return []
     return [dict(index=RUS, announced=stamp.isoformat(), date=effective, added=[], removed=[],
                  links=[links[k][1] for k in ('additions', 'deletions')],
@@ -162,6 +238,8 @@ def discover(index, known, today):
         page = BeautifulSoup(get(SITES[index]).text, 'html.parser')
         if index == RUS:
             rows = russell_rows(page)
+            if any(row['announced'] > today.isoformat() for row in rows):
+                return [], 'Check incomplete · future final list date'
             return rows, 'Final lists found' if rows else 'No matching final lists found'
     except Exception as exc:
         # A transient directory outage need not hide independently available
@@ -189,43 +267,38 @@ def discover(index, known, today):
                 batch = (sp_rows if index == SP else nasdaq_rows)(article, link)
             if not batch:
                 failures.append('unparsed')
-            for row in batch:
-                if row['announced'] and row['announced'] > min(today.isoformat(), row['date']):
-                    failures.append('invalid announcement date')
-                    continue
-                rows.append(row)
+            if any(row['announced'] and row['announced'] > min(today.isoformat(), row['date'])
+                   for row in batch):
+                failures.append('invalid announcement date')
+                continue
+            rows.extend(batch)
         except Exception as exc:
             label = _error_label(exc)
             failures.append(label)
             if label in ('401', '403', '429'):
                 break
     if failures:
-        return rows, f"Check incomplete · {checked} new links checked · {', '.join(failures)}"
+        return rows, f"Check incomplete · {checked} links checked · {', '.join(failures)}"
     if fallback and not checked:
         return rows, 'Directory unavailable · recent cycles already archived'
-    return rows, f'{checked} new links checked' if checked else 'No new reports found · archive retained'
+    return rows, f'{checked} links checked' if checked else 'No new reports found · archive retained'
 
 
 def archive(previous, now):
     seeds = json.loads(Path('data/membership.json').read_text())
     existing = (previous or {}).get('membership', {}).get('reviews', [])
-    known = {url for row in existing + seeds for url in row['links']}
+    # Future provider notices may change in place. Recheck those still
+    # visible in the bounded discovery window without reloading old history.
+    cutoff = now.date().isoformat()
+    known = {url for row in existing + seeds if row['date'] < cutoff for url in row['links']}
+    known.difference_update(url for row in existing + seeds if row['date'] >= cutoff
+                            for url in row['links'])
     with ThreadPoolExecutor(max_workers=4) as pool:
         checks = dict(zip(SITES, pool.map(lambda i: discover(i, known, now.date()), SITES)))
-    reviews = {}
-    for row in existing + [r for rows, _ in checks.values() for r in rows] + seeds:
-        if row['index'] not in SITES or not all(u.startswith('https://') for u in row['links']):
-            raise ValueError('Invalid review')
-        # Annual Nasdaq announcements often appear on both IR and Nasdaq.com.
-        key = (row['index'], row['date'], row['links'][0])
-        if row['index'] == NDX:
-            symbols = tuple(sorted(n.rsplit('(', 1)[-1] for n in row['added'] + row['removed']))
-            key = (NDX, row['date'], symbols)
-        if row['announced'] and row['announced'] > row['date']:
-            continue
-        reviews[key] = row
-    return dict(checked=now.isoformat(), checks={i: msg for i, (_, msg) in checks.items()},
-                reviews=sorted(reviews.values(), key=lambda r: r['date'], reverse=True))
+    messages = {i: msg for i, (_, msg) in checks.items()}
+    live = [r for rows, _ in checks.values() for r in rows]
+    reviews = reconcile_reviews(existing, seeds, live, now, messages)
+    return dict(checked=now.isoformat(), checks=messages, reviews=reviews)
 
 
 def details(row):
@@ -244,7 +317,7 @@ def enrich(results, data, base):
         for event in result.events:
             event.description += '\nIndex membership history: ' + base.rstrip('/') + '/membership.html'
             for row in data['reviews']:
-                if row['index'] == labels[result.category] and event.start.isoformat()[:10] == row['date']:
+                if not row.get('disputed') and row['index'] == labels[result.category] and event.start.isoformat()[:10] == row['date']:
                     event.description += '\n' + row['index'] + ' — ' + details(row)
 
 
@@ -256,15 +329,21 @@ def calendar(data):
     for row in data['reviews']:
         event = Event()
         start = date.fromisoformat(row['date'])
-        stamp = datetime.fromisoformat(row['announced'] or row['date']).replace(tzinfo=timezone.utc)
-        uid = sha256((row['index'] + row['date'] + row['links'][0]).encode()).hexdigest()
-        event.add('uid', uid + '@membership.macro-index-calendar')
+        stamp = datetime.fromisoformat(row.get('modified') or row['announced'] or row['date'])
+        stamp = stamp.astimezone(timezone.utc) if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
+        event.add('uid', uid(row))
+        if row.get('sequence'):
+            event.add('sequence', row['sequence'])
         event.add('dtstamp', stamp)
         event.add('last-modified', stamp)
         event.add('categories', [row['index']])
         event.add('dtstart', start)
         event.add('dtend', start + timedelta(days=1))
-        event.add('summary', row['index'] + ' — membership changes')
+        prefix = ''
+        if row.get('disputed'):
+            prefix = '[DATE DISPUTED] '
+            event.add('status', 'TENTATIVE')
+        event.add('summary', prefix + row['index'] + ' — membership changes')
         event.add('description', 'Announced ' + (row['announced'] or 'date unavailable') + '\n' + details(row))
         event.add('url', row['links'][0])
         event.add('transp', 'TRANSPARENT')
@@ -285,18 +364,46 @@ def render(data):
                      for i, url in SITES.items())
     cards = []
     for row in data['reviews']:
-        names = ['Additions PDF', 'Deletions PDF'] if row['index'] == RUS else ['Full report' if row['index'] == MSCI else 'Source notice']
+        if row['index'] == RUS:
+            names = ['Additions PDF', 'Deletions PDF', 'Announcement']
+        else:
+            names = ['Full report' if row['index'] == MSCI else 'Source notice', 'Correction']
         links = ' · '.join(f'<a href="{esc(url)}">{name} ↗</a>' for name, url in zip(names, row['links']))
         columns = ''
         for field, title in [('added', '+ Added'), ('removed', '− Removed')]:
             items = ''.join(f'<li>{esc(name)}</li>' for name in row[field])
             if items:
                 columns += f'<div><h3 class="{field}">{title}</h3><ul>{items}</ul></div>'
-        when = 'Date passed' if row['date'] < day_checked else 'Scheduled'
+        when = 'Date passed · implementation unverified' if row['date'] < day_checked else 'Scheduled'
+        proof = row.get('implementation_evidence')
+        if row.get('disputed'):
+            when = 'Date disputed'
+        elif proof and proof['date'] == row['date'] and proof['reviewed_on'] <= day_checked:
+            when = 'Review implemented · confirmed by provider'
+            links += (f' · <a href="{esc(proof["url"])}">Implementation evidence ↗</a>'
+                      f'<br><small>Cycle only · reviewed {esc(proof["reviewed_on"])}. '
+                      'Individual holdings are not independently verified.</small>')
+        if row.get('origin') == 'reviewed':
+            evidence = ('Reviewed notice · provider listing seen this run'
+                        if row.get('observed') == data['checked'] else 'Reviewed notice · archived evidence')
+        elif row.get('observed') == data['checked']:
+            evidence = 'Provider listing seen this run'
+        elif row.get('observed'):
+            evidence = 'Archived · last observed ' + esc(row['observed'][:10])
+        else:
+            evidence = 'Archived · last observation unknown'
+        history = ''
+        if row.get('history'):
+            changes = ''.join(
+                f'<li>{esc(v["date"])} · {esc(v["note"])} '
+                f'Added {esc(", ".join(v["added"]) or "—")} · Removed {esc(", ".join(v["removed"]) or "—")} '
+                f'· superseded {esc(v["replaced_at"][:10])}</li>'
+                for v in reversed(row['history']))
+            history = f'<details><summary>Previous versions ({len(row["history"])})</summary><ul>{changes}</ul></details>'
         cards.append(f'''<article data-index="{esc(row['index'])}">
         <small>{when} · {esc(row['date'])} &nbsp; / &nbsp; Announced {esc(row['announced'] or '—')}</small>
         <h2>{esc(row['index'])}</h2><p>{esc(row['note'])}</p>
-        <div class="moves">{columns}</div>{links}</article>''')
+        <div class="moves">{columns}</div><small>{evidence}</small><br>{links}{history}</article>''')
     return f'''<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Index membership changes | Macro Calendar</title>
@@ -323,7 +430,8 @@ function filter(){{
  let count=0;
  for(const card of document.querySelectorAll('article')){{
  card.hidden=!!(select.value && card.dataset.index!==select.value) ||
- !card.textContent.toLowerCase().includes(search.value.trim().toLowerCase());
+ ![...card.children].some(el=>el.tagName!=='DETAILS' &&
+ el.textContent.toLowerCase().includes(search.value.trim().toLowerCase()));
  if(!card.hidden) count++;
  }}
  document.getElementById('total').textContent=count===1?'1 notice':count+' notices';

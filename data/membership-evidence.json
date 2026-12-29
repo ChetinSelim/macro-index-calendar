@@ -1,0 +1,117 @@
+{
+  "reviewed_on": "2026-12-29",
+  "reports": [
+    {
+      "index": "Russell 3000",
+      "effective": "2025-06-27",
+      "source": "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-additions-20250627.pdf",
+      "scope": "additions",
+      "page": 1,
+      "sha256": "83762a06322c86c6faa8d571f5ab571fb0ba654467384c1450cede7ea01fa4fb"
+    },
+    {
+      "index": "Russell 3000",
+      "effective": "2026-06-26",
+      "source": "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-additions-20260626.pdf",
+      "scope": "additions",
+      "page": 1,
+      "sha256": "abe8194a92ad00bba584cc4afaaf6d55561b8b8378121713019b732bc24e62bc"
+    },
+    {
+      "index": "Russell 3000",
+      "effective": "2026-12-11",
+      "source": "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-additions-20261211.pdf",
+      "scope": "additions",
+      "page": 1,
+      "sha256": "afb7d2cd9c63150af9ee27e9debdc9b3f47290dc049b5436eeadec1390d69871"
+    },
+    {
+      "index": "Russell 3000",
+      "effective": "2025-06-27",
+      "source": "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-deletions-20250627.pdf",
+      "scope": "deletions",
+      "page": 1,
+      "sha256": "7dc268749c1e5a3853f09c574b3e6776c576b6ab6638ffa19030788dfbdd605c"
+    },
+    {
+      "index": "Russell 3000",
+      "effective": "2026-06-26",
+      "source": "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-deletions-20260626.pdf",
+      "scope": "deletions",
+      "page": 1,
+      "sha256": "265430761a402fa21ebb2440781fbc39d6b16a233ea37802e8d45df189f9ffda"
+    },
+    {
+      "index": "Russell 3000",
+      "effective": "2026-12-11",
+      "source": "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-deletions-20261211.pdf",
+      "scope": "deletions",
+      "page": 1,
+      "sha256": "40fcb06bb4a765cf76fcbb7072c82320dd824ea8efa958f6ff2baa5fc95a2b59"
+    },
+    {
+      "index": "MSCI Global Standard",
+      "effective": "2025-08-26",
+      "source": "https://www.msci.com/eqb/gimi/stdindex/MSCI_Aug25_STPublicList.pdf",
+      "scope": "MSCI USA INDEX",
+      "page": 3,
+      "sha256": "2192d107cd958ecb58b7be32700659036081773affe9efb01bf3181a0c171c0b"
+    },
+    {
+      "index": "MSCI Global Standard",
+      "effective": "2026-08-31",
+      "source": "https://www.msci.com/eqb/gimi/stdindex/MSCI_Aug26_STPublicList.pdf",
+      "scope": "MSCI USA INDEX",
+      "page": 3,
+      "sha256": "d242677c0970c7004c619948ebc692f3b85c3724eeba984992eab002fb6cedea"
+    },
+    {
+      "index": "MSCI Global Standard",
+      "effective": "2025-02-28",
+      "source": "https://www.msci.com/eqb/gimi/stdindex/MSCI_Feb25_STPublicList.pdf",
+      "scope": "MSCI USA INDEX",
+      "page": 4,
+      "sha256": "ae2298ac49e5438885d21d8750755e8e9367419cf71e328dc7fb3178fcde4747"
+    },
+    {
+      "index": "MSCI Global Standard",
+      "effective": "2026-02-27",
+      "source": "https://www.msci.com/eqb/gimi/stdindex/MSCI_Feb26_STPublicList.pdf",
+      "scope": "MSCI USA INDEX",
+      "page": 3,
+      "sha256": "423c111f65e743d177142647acb39e6a2135903ecaffe08ebb6354db0b263660"
+    },
+    {
+      "index": "MSCI Global Standard",
+      "effective": "2025-05-30",
+      "source": "https://www.msci.com/eqb/gimi/stdindex/MSCI_May25_STPublicList.pdf",
+      "scope": "MSCI USA INDEX",
+      "page": 3,
+      "sha256": "2c59949f21d7a4acd0ffa47cab0493ad97c25a7c7126dbe04ebceb32c55954e3"
+    },
+    {
+      "index": "MSCI Global Standard",
+      "effective": "2026-05-29",
+      "source": "https://www.msci.com/eqb/gimi/stdindex/MSCI_May26_STPublicList.pdf",
+      "scope": "MSCI USA INDEX",
+      "page": 4,
+      "sha256": "df8c79139a1c94b752685323de4dae88438e5c597547bb134d8c21bfe9ac3e86"
+    },
+    {
+      "index": "MSCI Global Standard",
+      "effective": "2025-11-24",
+      "source": "https://www.msci.com/eqb/gimi/stdindex/MSCI_Nov25_STPublicList.pdf",
+      "scope": "MSCI USA INDEX",
+      "page": 3,
+      "sha256": "2ba49586fd0071ef9a6d2d05436e6ea635f173b070aafff7154a19de7542cdb5"
+    },
+    {
+      "index": "MSCI Global Standard",
+      "effective": "2026-11-30",
+      "source": "https://www.msci.com/eqb/gimi/stdindex/MSCI_Nov26_STPublicList.pdf",
+      "scope": "MSCI USA INDEX",
+      "page": 3,
+      "sha256": "3c005a6a08d9eecf2ad114de32c1878cd28b86b9bb1d31b543294f28ac9e4acc"
+    }
+  ]
+}

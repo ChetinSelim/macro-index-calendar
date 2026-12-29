@@ -1,6 +1,6 @@
 """Reconcile snapshots without deleting future events during source failures."""
 from collections import Counter
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date, datetime, timezone
 import hashlib
 import json
@@ -90,6 +90,13 @@ def reconcile(results: list[SourceResult], previous: dict | None, now: datetime,
             raise IntegrityError(f'Unknown source status {result.status}')
         if result.status == 'pending' and (result.category not in EARNINGS or not result.source_urls or not result.notes):
             raise IntegrityError('Pending earnings coverage must document its verified official schedule')
+        prior_issue = prior_health.get(result.category, {}).get('source_issue_date')
+        if prior_issue and result.status == 'ok' and (
+                not result.source_issue_date or result.source_issue_date < prior_issue):
+            reason = (f'Ignored stale schedule edition {result.source_issue_date or "unknown"}. '
+                      f'Last accepted issue date was {prior_issue}.')
+            result = replace(result, events=[], status='unavailable', verified_at=None,
+                             notes=[reason], source_issue_date=None)
         notes = list(result.notes)
         rows = {}
         for event in result.events:
@@ -180,6 +187,8 @@ def reconcile(results: list[SourceResult], previous: dict | None, now: datetime,
                 changes.append({'uid':uid, 'category':row['category'], 'title':row['title'], 'before':old_row['start'], 'after':row['start'], 'at':now.isoformat()})
             records[uid] = row
         health[result.category] = {'status':status, 'last_attempt':now.isoformat(), 'last_success':last_success, 'count':len(rows), 'through':max((r.get('through') or r['start'][:10] for r in rows.values()), default=None), 'certainty':dict(Counter(r['certainty'] for r in rows.values())), 'retained':len(missing | protected), 'notes':list(dict.fromkeys(notes)), 'source_urls':result.source_urls}
+        if prior_issue or result.source_issue_date:
+            health[result.category]['source_issue_date'] = result.source_issue_date or prior_issue
     if not records:
         raise IntegrityError('Refusing to publish an empty calendar')
     if old and len(records) < len(old) * .8:

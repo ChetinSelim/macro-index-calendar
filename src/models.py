@@ -45,3 +45,4 @@ class SourceResult:
     notes: list[str] = field(default_factory=list)
     status: str = 'ok'  # ok, partial, unavailable, pending (verified schedule, no announced future date)
     verified_at: str | None = None  # ISO UTC timestamp for reviewed offline fallback
+    source_issue_date: str | None = None  # Provider's schedule edition, separate from fetch time.
