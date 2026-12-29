@@ -127,8 +127,13 @@ Nasdaq investor releases, MSCI Global Standard review PDFs and the Russell 3000
 final lists. Availability, page layout and coverage vary. Checks are limited to
 four recent matching links per news or MSCI source. The page and
 `membership.json` report missing or unreadable sources. Search covers displayed
-names only. Use linked reports for the complete MSCI and Russell lists. For
-Cloud checks, allow www.prnewswire.com and ir.nasdaq.com in addition to the
+names only. Use linked reports for the complete MSCI and Russell lists. An unreadable
+notice is reported separately so later releases can still be checked. Access
+denials and rate limits stop further requests to that source for the run.
+If the MSCI directory returns a transient server error, the build can still
+check up to four dated report URLs. It accepts only a recognizable Global
+Standard report with a single effective date matching the requested cycle.
+For Cloud checks, allow www.prnewswire.com and ir.nasdaq.com in addition to the
 existing calendar hosts. Network failures preserve previously collected notices.
 
 For a reviewed addition or correction, use the index, effective date and first
