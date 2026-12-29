@@ -12,6 +12,13 @@ from urllib.parse import urlsplit
 FIELDS = ('index', 'date', 'announced', 'links', 'added', 'removed', 'note')
 UID_SUFFIX = '@membership.macro-index-calendar'
 
+# This release explicitly reports completed trading at the close. A dated
+# schedule, a final list or a same-day announcement alone cannot do that.
+DECEMBER_COMPLETION = (
+    'https://www.lseg.com/en/about-us/new-at-lseg/'
+    'apple-reclaims-top-spot-in-the-russell-100-following-the-semi-annual-russell-reconstitution'
+)
+
 
 def uid(row):
     if 'uid' in row:
@@ -52,10 +59,13 @@ def _apply_evidence(row, seed, today):
     effective = date.fromisoformat(row['date'])
     reviewed = date.fromisoformat(evidence['reviewed_on'])
     published = date.fromisoformat(evidence['published_on']) if evidence.get('published_on') else None
+    same_day_recap = (published == effective == date(2026, 12, 11)
+                      and evidence['url'] == DECEMBER_COMPLETION)
     if (row['index'] != 'Russell 3000' or evidence['scope'] != 'cycle'
             or evidence['date'] != row['date'] or row.get('disputed')
             or parts.scheme != 'https' or parts.netloc != 'www.lseg.com'
-            or reviewed <= effective or (published and not effective < published <= reviewed)):
+            or reviewed <= effective or (published and not effective < published <= reviewed and not same_day_recap)
+            or (evidence['url'] == DECEMBER_COMPLETION and not same_day_recap)):
         raise ValueError('Invalid retrospective implementation evidence')
     if reviewed <= today:
         row['implementation_evidence'] = dict(evidence)

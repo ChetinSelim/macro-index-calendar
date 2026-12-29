@@ -191,13 +191,16 @@ def test_only_reviewed_retrospective_can_confirm_a_completed_cycle(monkeypatch):
     assert m.calendar(before) == m.calendar(after)
     assert not any(r.get('implementation_evidence') for r in before['reviews'])
     confirmed = {r['date'] for r in after['reviews'] if r.get('implementation_evidence')}
-    assert confirmed == {'2025-06-27', '2026-06-26'}
+    assert confirmed == {'2025-06-27', '2026-06-26', '2026-12-11'}
     cards = BeautifulSoup(m.render(after), 'html.parser').select('article')
     june = next(c for c in cards if '2026-06-26' in c.text and c['data-index'] == m.RUS)
     december = next(c for c in cards if '2026-12-11' in c.text and 'Russell 3000' in c.text)
     assert 'confirmed by provider' in june.text
-    assert 'Cycle only' in june.text and 'implementation unverified' in december.text
-    assert 'Implementation evidence' not in december.text
+    assert 'Cycle only' in june.text and 'Cycle only' in december.text
+    assert 'confirmed by provider' in december.text
+    assert 'Individual holdings are not independently verified' in december.text
+    assert december.select_one('a[href*="apple-reclaims-top-spot"]')
+    assert 'Implementation evidence' in december.text
 
 
 @pytest.mark.parametrize('bad', [
@@ -232,3 +235,27 @@ def test_mirrors_cannot_swap_the_direction_of_moves(source):
     assert len(rows) == 1 and rows[0]['added'] == existing['added']
     assert 'overlapping constituents' in checks[m.SP]
     assert rows[0]['sequence'] == 0
+
+
+def test_same_day_completion_requires_the_reviewed_cycle_and_recap():
+    from src.membership_history import DECEMBER_COMPLETION
+
+    seed = notice(index=m.RUS, date='2026-12-11', announced='2026-12-11')
+    proof = dict(scope='cycle', date=seed['date'], published_on=seed['date'],
+                 reviewed_on='2026-12-29', url=DECEMBER_COMPLETION)
+    official = dict(seed, implementation_evidence=proof)
+    initial, _ = update([seed], seeds=[official], now=NOW - timedelta(days=1))
+    assert 'implementation_evidence' not in initial[0]
+    completed, _ = update(initial, seeds=[official])
+    assert completed[0]['implementation_evidence'] == proof
+    assert events(initial)[0].to_ical() == events(completed)[0].to_ical()
+    assert completed[0]['sequence'] == 0 and 'history' not in completed[0]
+    assert update(completed, seeds=[official], now=LATER)[0] == completed
+    for change in (dict(url=m.SITES[m.RUS]), dict(url=DECEMBER_COMPLETION + '?other=1'),
+                   dict(published_on=None), dict(reviewed_on='2026-12-11'), dict(scope='holdings')):
+        with pytest.raises(ValueError, match='retrospective'):
+            update(seeds=[dict(seed, implementation_evidence=dict(proof, **change))])
+    other = dict(seed, date='2026-06-26', announced='2026-06-26',
+                 implementation_evidence=dict(proof, date='2026-06-26'))
+    with pytest.raises(ValueError, match='retrospective'):
+        update(seeds=[other])

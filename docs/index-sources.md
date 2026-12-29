@@ -143,7 +143,10 @@ explicitly confirmed the June 2025 implementation. The [official reconstitution
 FAQ](https://www.lseg.com/en/ftse-russell/russell-reconstitution) also described
 the June 26, 2026 change in the past tense. The FAQ is a rolling page without a
 stable issue date. The archive records the observation date separately.
-Its December wording and final files establish a published schedule, without
-independently confirming completion. Both confirmations are limited to the
-cycle. The archive does not infer that any individual holding was implemented.
+The [11 December 2026 LSEG recap](https://www.lseg.com/en/about-us/new-at-lseg/apple-reclaims-top-spot-in-the-russell-100-following-the-semi-annual-russell-reconstitution)
+explicitly reports that the December reconstitution was completed at the US
+close. That specific same-day recap is accepted for this cycle only. Final
+files establish the list of names. They cannot independently prove completion.
+All three confirmations apply to the cycle, without a claim about execution
+of changes to any individual holding.
 These annotations appear in the archive and JSON without rewriting the ICS.

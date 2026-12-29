@@ -72,7 +72,14 @@
     "links": [
       "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-additions-20261211.pdf",
       "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-deletions-20261211.pdf"
-    ]
+    ],
+    "implementation_evidence": {
+      "scope": "cycle",
+      "date": "2026-12-11",
+      "reviewed_on": "2026-12-29",
+      "published_on": "2026-12-11",
+      "url": "https://www.lseg.com/en/about-us/new-at-lseg/apple-reclaims-top-spot-in-the-russell-100-following-the-semi-annual-russell-reconstitution"
+    }
   },
   {
     "index": "MSCI Global Standard",
