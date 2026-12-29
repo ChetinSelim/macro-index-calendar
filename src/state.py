@@ -4,6 +4,7 @@ from dataclasses import asdict
 from datetime import date, datetime, timezone
 import hashlib
 import json
+import re
 from urllib.parse import urlparse
 from src.models import CATEGORIES, EARNINGS, Event, SourceResult
 
@@ -24,11 +25,49 @@ def serialize(event: Event) -> dict:
     result = asdict(event)
     result['all_day'] = not isinstance(event.start, datetime)
     result['start'] = event.start.isoformat()
+    if event.through is None:
+        result.pop('through')  # keep existing serialized events and fingerprints stable
+    elif not result['all_day'] or type(event.through) is not date or event.through <= event.start:
+        raise IntegrityError('Invalid multi-day event')
+    else:
+        result['through'] = event.through.isoformat()
     result['uid'] = hashlib.sha256(f'{event.category}:{event.key}'.encode()).hexdigest()[:32] + '@macro-index-calendar'
     return result
 
 def fingerprint(record: dict) -> str:
     return hashlib.sha256(json.dumps({k:v for k,v in record.items() if k not in ('created','modified','sequence','fingerprint','verified_at')}, sort_keys=True).encode()).hexdigest()
+
+def _revision_fingerprint(record: dict) -> str:
+    """Ignore only generated source-health labels when comparing revisions."""
+    schedule = dict(record)
+    schedule.pop('retained', None)
+    if schedule['category'] in ('nfp', 'cpi') and schedule.get('verified_at'):
+        from src.sources.bls import review_note
+        suffix = review_note(schedule['verified_at'])
+        schedule['description'] = schedule['description'].removesuffix(suffix)
+    # Equivalent official feed and HTML endpoints can alternate on outages.
+    if schedule['category'] == 'pce':
+        from src.sources import bea
+        if schedule['source_url'] in (bea.URL, bea.NEXT_URL, bea.ICS_URL):
+            schedule['source_url'] = bea.URL
+    if schedule['category'] in ('nfp', 'cpi'):
+        from src.sources import bls
+        canonical = bls.URLS[schedule['category']]
+        if schedule['source_url'] in (canonical, bls.ICS_URL):
+            schedule['source_url'] = canonical
+    if schedule['category'] == 'russell' and schedule['certainty'] == 'calculated':
+        # Only the source edition changed. Keep every timing rule significant.
+        from src.sources import russell
+        if schedule['source_url'] == russell.RULE_URL and schedule['description'].startswith(russell.OLD_CITATION):
+            schedule['description'] = russell.CITATION + schedule['description'][len(russell.OLD_CITATION):]
+    if schedule['category'] in ('sp500', 'msci', 'russell'):
+        # A newly attached archive shortcut has no bearing on the date.
+        # Keep actual additions/deletions and the provider URL significant.
+        schedule['description'] = re.sub(
+            r'\nIndex membership history: https://[^\s]+/membership\.html(?=\n|$)',
+            '', schedule['description'])
+    return fingerprint(schedule)
+
 
 def timestamp(value):
     return datetime.fromisoformat(value.replace('Z', '+00:00')) if value else datetime.min.replace(tzinfo=timezone.utc)
@@ -37,7 +76,11 @@ def reconcile(results: list[SourceResult], previous: dict | None, now: datetime,
     today = now.date()
     previous = previous or {}
     horizons = {c: (category_horizons or {}).get(c, horizon) for c in CATEGORIES}
-    old = {r['uid']:r for r in previous.get('events', []) if today <= date.fromisoformat(r['start'][:10]) <= horizons.get(r['category'], horizon)}
+    def in_window(row):
+        return (today.isoformat() <= (row.get('through') or row['start'][:10])
+                and row['start'][:10] <= horizons[row['category']].isoformat())
+
+    old = {r['uid']:r for r in previous.get('events', []) if in_window(r)}
     prior_health = previous.get('health', {})
     if len(results) != len(CATEGORIES) or set(r.category for r in results) != set(CATEGORIES):
         raise IntegrityError('Each requested category must return exactly one explicit result')
@@ -53,7 +96,7 @@ def reconcile(results: list[SourceResult], previous: dict | None, now: datetime,
             if event.category != result.category:
                 raise IntegrityError('Adapter returned an event in the wrong category')
             row = serialize(event)
-            if not today <= date.fromisoformat(row['start'][:10]) <= horizons[result.category]:
+            if not in_window(row):
                 continue
             if row['uid'] in rows and rows[row['uid']] != row:
                 raise IntegrityError(f"Conflicting duplicate identity {event.key}")
@@ -82,7 +125,11 @@ def reconcile(results: list[SourceResult], previous: dict | None, now: datetime,
             fomc_confirmation_lost = (old_row and result.category == 'fomc'
                                       and old_row['certainty'] == 'confirmed' and row['certainty'] == 'provisional'
                                       and old_row['start'] == row['start'])
-            if older_fallback or lower_confidence or fomc_confirmation_lost:
+            # The Bank publishes both provisional and confirmed year tables.
+            # An older provisional edition must not supersede a confirmed year.
+            boe_regression = (old_row and result.category == 'boe'
+                              and old_row['certainty'] == 'confirmed' and row['certainty'] == 'provisional')
+            if older_fallback or lower_confidence or fomc_confirmation_lost or boe_regression:
                 rows[uid] = dict(old_row, retained=True)
                 protected.add(uid)
             else:
@@ -112,7 +159,7 @@ def reconcile(results: list[SourceResult], previous: dict | None, now: datetime,
             status = 'unavailable'
             notes.append('No upcoming events are currently available for this category. No dates have been invented.')
         last_success = prior_health.get(result.category, {}).get('last_success')
-        if result.status == 'ok' and result.events:
+        if result.status == 'ok' and rows.keys() - protected - missing:
             last_success = now.isoformat()
         elif result.status == 'pending' and not prior:
             last_success = now.isoformat()
@@ -121,15 +168,18 @@ def reconcile(results: list[SourceResult], previous: dict | None, now: datetime,
         for uid, row in rows.items():
             digest = fingerprint(row)
             old_row = old.get(uid)
-            changed = old_row is not None and digest != old_row.get('fingerprint')
+            content_changed = old_row is not None and digest != old_row.get('fingerprint')
+            # Metadata-only changes still refresh the displayed description and
+            # LAST-MODIFIED. Reserve SEQUENCE and changes.json for real revisions.
+            changed = content_changed and _revision_fingerprint(row) != _revision_fingerprint(old_row)
             row['created'] = old_row['created'] if old_row else now.isoformat()
-            row['modified'] = now.isoformat() if changed or not old_row else old_row['modified']
+            row['modified'] = now.isoformat() if content_changed or not old_row else old_row['modified']
             row['sequence'] = old_row.get('sequence',0) + int(changed) if old_row else 0
             row['fingerprint'] = digest
             if changed:
                 changes.append({'uid':uid, 'category':row['category'], 'title':row['title'], 'before':old_row['start'], 'after':row['start'], 'at':now.isoformat()})
             records[uid] = row
-        health[result.category] = {'status':status, 'last_attempt':now.isoformat(), 'last_success':last_success, 'count':len(rows), 'through':max((r['start'][:10] for r in rows.values()), default=None), 'certainty':dict(Counter(r['certainty'] for r in rows.values())), 'retained':len(missing | protected), 'notes':list(dict.fromkeys(notes)), 'source_urls':result.source_urls}
+        health[result.category] = {'status':status, 'last_attempt':now.isoformat(), 'last_success':last_success, 'count':len(rows), 'through':max((r.get('through') or r['start'][:10] for r in rows.values()), default=None), 'certainty':dict(Counter(r['certainty'] for r in rows.values())), 'retained':len(missing | protected), 'notes':list(dict.fromkeys(notes)), 'source_urls':result.source_urls}
     if not records:
         raise IntegrityError('Refusing to publish an empty calendar')
     if old and len(records) < len(old) * .8:

@@ -15,7 +15,7 @@ from src.sources.fomc_minutes import month_url, parse_month
 from src.state import IntegrityError, reconcile
 
 FED = Path('data/macro-fixtures/fomc.html').read_text()
-DECISIONS = {e.start.date(): e for e in fomc.parse(FED)}
+DECISIONS = {e.last_day: e for e in fomc.parse(FED)}
 NOW = datetime(2026, 12, 28, 17, tzinfo=timezone.utc)
 DEC = NOW.date()
 JAN = date(2027, 1, 1)

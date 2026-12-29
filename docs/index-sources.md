@@ -22,7 +22,7 @@ On the recorded live run the methodology and RSS returned HTTP 403 to ordinary r
 
 ## Russell US
 
-[Official reconstitution hub](https://www.lseg.com/en/ftse-russell/russell-reconstitution) supplies the current cycle calendar and a structured JSON-LD FAQ. [Ground Rules](https://www.lseg.com/content/dam/ftse-russell/en_us/documents/ground-rules/russell-us-indexes-construction-and-methodology.pdf), v7.2 August 2026, Appendix F, supplies calculation rules.
+[Official reconstitution hub](https://www.lseg.com/en/ftse-russell/russell-reconstitution) supplies the current cycle calendar and a structured JSON-LD FAQ. [Ground Rules](https://www.lseg.com/content/dam/ftse-russell/en_us/documents/ground-rules/russell-us-indexes-construction-and-methodology.pdf), v7.4 November 2026, Appendix E (p. 38), supplies the same calculation rules previously in Appendix F. The [December recap](https://www.lseg.com/en/about-us/new-at-lseg/apple-reclaims-top-spot-in-the-russell-100-following-the-semi-annual-russell-reconstitution) confirms completion of the December 2026 cycle and identifies June 2027 as the next cycle. Its exact dates remain projections.
 
 The 2026 transition is June **and December**, superseding the [January 2025 release](https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2025/russell-us-indexes-move-to-semi-annual-reconstitution) that initially proposed November. Rank day is the last business day of April/October; first preliminary information is five/four weeks before implementation; implementation is after the fourth Friday close in June/second Friday close in December. Calculated effective-session markers use the next XNYS trading session. Projected phases stay calculated until explicitly announced.
 

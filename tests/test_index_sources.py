@@ -185,3 +185,15 @@ def test_russell_effective_session_replaces_projection_and_survives_outage(monke
     del pages[url]
     retained = effective(refresh(confirmed))
     assert retained['uid'] == row['uid'] and retained['certainty'] == 'confirmed' and retained['retained']
+
+
+def test_russell_reviewed_rule_requires_both_cycles_and_all_three_inputs():
+    excerpt = ('Appendix E Reconstitution schedule and applicable updates '
+               'Rank Day Last business day of April Last business day of October '
+               'Preliminary Information Released Five weeks prior to implementation '
+               'Four weeks prior to implementation Implementation 4th Friday of June '
+               '2nd Friday of December Definitions:')
+    russell.verify_methodology(excerpt)
+    for field in ('April', 'October', 'Five weeks', 'Four weeks', '4th Friday', '2nd Friday'):
+        with pytest.raises(ValueError):
+            russell.verify_methodology(excerpt.replace(field, 'changed'))

@@ -16,13 +16,13 @@ def fixture(name):
 
 def test_fomc_official_rows_last_meeting_day_and_prose_next_year():
     events = fomc.parse(fixture('fomc.html'))
-    upcoming = [e for e in events if TODAY <= e.start.date() <= HORIZON]
+    upcoming = [e for e in events if TODAY <= e.last_day <= HORIZON]
     assert len(upcoming) == 10
     assert upcoming[0].start.isoformat() == '2026-12-09T14:00:00-05:00'
     assert upcoming[-1].key == 'fomc:2028:meeting-1'
     assert upcoming[-1].start.date() == date(2028, 1, 26)
     assert all(e.certainty == 'provisional' for e in upcoming)
-    march = next(e for e in upcoming if e.start.date() == date(2027, 3, 17))
+    march = next(e for e in upcoming if e.last_day == date(2027, 3, 17))
     assert march.start.astimezone(timezone.utc).hour == 18
     moved = fomc.parse(fixture('fomc.html').replace('26-27</div>', '25-26</div>', 1))
     assert [e.key for e in moved] == [e.key for e in events]
@@ -43,7 +43,7 @@ def test_boe_official_dates_and_london_dst():
     april = next(e for e in upcoming if e.start.date() == date(2027, 4, 29))
     assert april.start.astimezone(timezone.utc).hour == 11
     assert all(e.certainty == 'confirmed' for e in events)
-    moved = boe.parse(fixture('boe.html').replace('5 November', '6 November'))
+    moved = boe.parse(fixture('boe.html').replace('Thursday 5 November', 'Friday 6 November'))
     assert [e.key for e in moved] == [e.key for e in events]
 
 
@@ -116,10 +116,10 @@ def test_bls_blocked_live_preserves_review_stamp_and_expires(monkeypatch):
     assert [r.category for r in results] == ['nfp', 'cpi']
     for result in results:
         assert result.status == 'partial'
-        assert result.verified_at == '2026-11-02T18:32:34Z'
+        assert result.verified_at == json.loads(bls.SEED.read_text())['verified_at']
         assert len(result.events) == 14
         assert any('NOT freshly network verified' in n for n in result.notes)
-    assert all(r.status == 'unavailable' and not r.events for r in bls.fetch(date(2027, 3, 1), HORIZON))
+    assert all(r.status == 'unavailable' and not r.events for r in bls.fetch(date(2027, 3, 30), HORIZON))
 
 
 def test_bls_feed_failure_still_allows_independent_html_categories(monkeypatch):

@@ -1,6 +1,6 @@
 """Official BEA PCE release feed, with official schedule HTML as fallback."""
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 from bs4 import BeautifulSoup
 from icalendar import Calendar
@@ -31,6 +31,8 @@ def parse_ics(content: bytes | str) -> list[Event]:
         title = str(item.get('SUMMARY', ''))
         if not title.lower().startswith('personal income and outlays,'):
             continue
+        if str(item.get('STATUS', '')).upper() == 'CANCELLED':
+            raise ValueError('Cancelled BEA release requires HTML verification')
         start = item.decoded('DTSTART')
         if not isinstance(start, datetime):
             raise ValueError('BEA PCE ICS event lost release time')
@@ -64,18 +66,43 @@ def parse_html(html: str, source: str = URL) -> list[Event]:
     return events
 
 
+def _unique_periods(events, today, horizon):
+    by_key = {}
+    for event in events:
+        if not today <= event.start.date() <= horizon:
+            continue
+        if event.key in by_key and by_key[event.key].start != event.start:
+            raise ValueError(f'Conflicting BEA times for {event.key}')
+        by_key[event.key] = event
+    return sorted(by_key.values(), key=lambda e: e.start)
+
+
 def fetch(today: date, horizon: date) -> list[SourceResult]:
     notes = []
     urls = [ICS_URL]
+    incomplete = False
     try:
-        events = parse_ics(get(ICS_URL).content)
+        events = _unique_periods(parse_ics(get(ICS_URL).content), today, horizon)
+        if not events:
+            raise ValueError('No in-window PCE releases in BEA feed')
     except Exception as exc:
         notes.append(f'ICS fetch/parse failed ({type(exc).__name__}: {exc}); using fresh official HTML schedules.')
         events = []
-        for url in (URL, NEXT_URL):
+        for year, url in ((today.year, URL), (today.year + 1, NEXT_URL)):
+            if year > horizon.year:
+                continue
             urls.append(url)
-            # Fail rather than silently drop one published year.
-            events.extend(parse_html(get(url).text, url))
-    events = sorted({e.key: e for e in events if today <= e.start.date() <= horizon}.values(), key=lambda e: e.start)
+            try:
+                rows = parse_html(get(url).text, url)
+                if any(e.first_day.year != year for e in rows):
+                    raise ValueError('BEA schedule year does not match page')
+                events.extend(_unique_periods(rows, today, horizon))
+            except Exception as error:
+                incomplete = True
+                notes.append(f'BEA {year} schedule unavailable ({type(error).__name__}: {error}). '
+                             'Previously verified releases for that year are retained if available.')
+        events = _unique_periods(events, today, horizon)
     notes.append(f'Published PCE coverage ends {max(e.start.date() for e in events)}; later dates are not inferred.' if events else 'No published PCE dates in requested window.')
-    return [SourceResult('pce', events, urls, notes, 'ok' if events else 'unavailable')]
+    status = ('partial' if incomplete else 'ok') if events else 'unavailable'
+    verified = datetime.now(timezone.utc).isoformat() if status == 'partial' else None
+    return [SourceResult('pce', events, urls, notes, status, verified_at=verified)]

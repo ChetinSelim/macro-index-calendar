@@ -20,7 +20,21 @@ SESSION_NOTICES = {
                  'https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2026/'
                  'ftse-russell-begins-december-2026-semi-annual-russell-us-indexes-reconstitution'),
 }
-REVIEWED_AT = '2026-11-02T18:35:00+00:00'
+REVIEWED_AT = '2026-12-29T22:10:29+00:00'
+OLD_CITATION = 'Calculated from FTSE Russell US Equity Indices Ground Rules, August 2026, Appendix F: '
+CITATION = 'Calculated from FTSE Russell US Equity Indexes v7.4, November 2026, Appendix E: '
+
+
+def verify_methodology(text):
+    normalized = ' '.join(text.lower().split())
+    heading = 'appendix e reconstitution schedule and applicable updates'
+    section = normalized.partition(heading)[2].partition('definitions:')[0]
+    expected = ('rank day last business day of april last business day of october',
+                'preliminary information released five weeks prior to implementation four weeks prior to implementation',
+                'implementation 4th friday of june 2nd friday of december')
+    if not all(rule in section for rule in expected):
+        raise ValueError('Russell Appendix E schedule changed or missing')
+
 
 
 def calculate(today: date, horizon: date) -> list[Event]:
@@ -33,8 +47,7 @@ def calculate(today: date, horizon: date) -> list[Event]:
             effective = next_session(close)
             period = f'{year}-{month:02d}'
             description = (
-                'Calculated from FTSE Russell US Equity Indices Ground Rules, August 2026, '
-                'Appendix F: semiannual June/December reconstitution from 2026. Rank on '
+                CITATION + 'semiannual June/December reconstitution from 2026. Rank on '
                 'last business day of April/October; preliminary information five/four '
                 'weeks before implementation; implementation after close on fourth Friday '
                 'in June/second Friday in December. XNYS sessions handle calendar holidays. '
@@ -160,11 +173,9 @@ def fetch(today: date, horizon: date) -> list[SourceResult]:
     try:
         reader = PdfReader(BytesIO(get(RULE_URL).content))
         page = ' '.join(p.extract_text() or '' for p in reader.pages[-8:])
-        normalized = ' '.join(page.split()).lower()
-        if not all(s in normalized for s in ('last business day of april', 'last business day of october', 'four weeks prior')):
-            raise ValueError('Russell Appendix F rule changed or missing')
+        verify_methodology(page)
         verified = datetime.now(timezone.utc).isoformat()
-        notes.append('Official methodology Appendix F retrieved live. Future dates repeat its rules until a newer notice changes them; they are not confirmed schedules.')
+        notes.append('Official methodology Appendix E rules verified live. Future dates repeat its rules until a newer notice changes them; they are not confirmed schedules.')
     except Exception as exc:
         verified = REVIEWED_AT
         notes.append(f'Live methodology refresh incomplete ({type(exc).__name__}: {exc}); '

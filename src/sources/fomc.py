@@ -12,6 +12,7 @@ from src.sources.fomc_minutes import append_releases
 from src.state import IntegrityError
 
 URL = 'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm'
+STRATEGY_URL = 'https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm'
 TIME_URL = 'https://www.federalreserve.gov/newsevents/pressreleases/monetary20130313a.htm'
 MONTHS = {name.lower(): i for i, name in enumerate(calendar.month_name) if name}
 MONTHS.update({name.lower(): i for i, name in enumerate(calendar.month_abbr) if name})
@@ -41,6 +42,18 @@ def parse(html: str) -> list[Event]:
             if not match_day or month not in MONTHS:
                 raise ValueError(f'Unrecognized FOMC date: {month} {days}')
             start = datetime.combine(date(year, MONTHS[month], int(match_day[2] or match_day[1])), time(14), ZoneInfo('America/New_York'))
+            if 'monetary policy strategy meeting' in ' '.join(row.get_text(' ').lower().split()):
+                if year != 2027 or not match_day[2] or '/' in month_node.get_text():
+                    raise ValueError('Unrecognized strategy meeting range')
+                first = date(year, MONTHS[month], int(match_day[1]))
+                if (start.date() - first).days != 1:
+                    raise ValueError('Unexpected strategy meeting duration')
+                events.append(Event(f'fomc:{year}:meeting-{ordinal}', 'fomc',
+                    'FOMC monetary policy strategy meeting (no rate decision)', first,
+                    STRATEGY_URL,
+                    'Two-day discussion of monetary policy strategy. No policy decision is scheduled. '
+                    f'Meeting calendar: {URL}', 'provisional', 'strategy', through=start.date()))
+                continue
             # Calendar explicitly says dates are tentative until the preceding meeting.
             events.append(Event(f'fomc:{year}:meeting-{ordinal}', 'fomc', 'FOMC policy decision', start, URL,
                 'Policy statement on the final meeting day at 14:00 America/New_York. '
@@ -96,6 +109,14 @@ def confirmation_links(html: str, preceding: date) -> list[str]:
 def fetch(today: date, horizon: date) -> list[SourceResult]:
     html = get(URL).text
     all_events = parse(html)
+    if today.year <= 2027 and horizon >= date(2027, 10, 26):
+        # A stale pre-November revision or dropped row would turn October back
+        # into a rate decision or remap November to the wrong subscription UID.
+        panel = [e for e in all_events if e.first_day.year == 2027]
+        if (len(panel) != 8 or panel[6].phase != 'strategy'
+                or panel[7].phase != 'announcement' or panel[7].first_day == date(2027, 12, 8)
+                or any(a.last_day >= b.first_day for a, b in zip(panel, panel[1:]))):
+            raise ValueError('Missing or stale revised 2027 FOMC schedule')
     result = decision_schedule(html, all_events, today, horizon)
     incomplete = append_releases(result, all_events, today, horizon, get)
     if result.events and (incomplete or result.status == 'unavailable'):
@@ -105,14 +126,17 @@ def fetch(today: date, horizon: date) -> list[SourceResult]:
 
 
 def decision_schedule(html, all_events, today, horizon):
-    events = [e for e in all_events if today <= e.start.date() <= horizon]
+    events = [e for e in all_events if today <= e.last_day and e.first_day <= horizon]
     if not events:
         return SourceResult('fomc', source_urls=[URL, TIME_URL], status='unavailable', notes=['No published FOMC meetings in requested window.'])
     sources = [URL, TIME_URL]
     notes = ['Only published dates included. Decision dates remain provisional unless explicitly confirmed in the preceding meeting minutes.',
-             f'Published coverage ends {max(e.start.date() for e in events)}; later dates are not inferred.']
-    upcoming = min(events, key=lambda e: e.start)
-    preceding = max((e.start.date() for e in all_events if e.start.date() < upcoming.start.date()), default=None)
+             f'Published coverage ends {max(e.last_day for e in events)}; later dates are not inferred.']
+    if any(e.phase == 'strategy' for e in events):
+        sources.append(STRATEGY_URL)
+        notes.append('The October 2027 strategy meeting has no scheduled policy decision.')
+    upcoming = min(events, key=lambda e: e.first_day)
+    preceding = max((e.last_day for e in all_events if e.last_day < upcoming.first_day), default=None)
     links = confirmation_links(html, preceding) if preceding and preceding < today else []
     errors = []
     for url in links:
@@ -128,9 +152,13 @@ def decision_schedule(html, all_events, today, horizon):
         except Exception as error:
             errors.append(f'{url}: {type(error).__name__}: {error}')
             continue
-        if confirmed != upcoming.start.date():
+        if confirmed != upcoming.last_day:
             raise IntegrityError('FOMC preceding minutes disagree with the published next meeting date; review required')
         upcoming.certainty = 'confirmed'
+        if upcoming.phase == 'strategy':
+            upcoming.description += f' Meeting date confirmed by {url}.'
+            notes.append(f'{confirmed}: confirmed by {url}.')
+            break
         upcoming.description = (
             'Policy statement on the final meeting day at 14:00 America/New_York. '
             f'Meeting date explicitly confirmed at the preceding meeting. Confirmation: {url}. '
