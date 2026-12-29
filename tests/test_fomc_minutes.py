@@ -1,11 +1,14 @@
 """Fed monthly listing fixtures are minimal excerpts, never inferred release dates."""
 from datetime import date, datetime, timedelta, timezone
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from bs4 import BeautifulSoup
 
 from src.calendar import build_calendar, validate_ics
+from src.main import publish
 from src.models import CATEGORIES, SourceResult
 from src.sources import fomc
 from src.sources.fomc_minutes import month_url, parse_month
@@ -161,3 +164,35 @@ def test_unpublished_next_month_calendar_does_not_weaken_current_release(monkeyp
     assert result.status == 'ok'
     assert minutes(snapshot(result))['certainty'] == 'confirmed'
     assert any('January 2027 calendar not yet available' in note for note in result.notes)
+
+
+def test_generated_site_and_feed_survive_monthly_outage(tmp_path, monkeypatch):
+    baseline = snapshot(fetch(monkeypatch, ''))
+    fresh = snapshot(fetch(monkeypatch), baseline)
+    outage = snapshot(fetch(monkeypatch, None), fresh, NOW + timedelta(hours=1))
+
+    def identity(r):
+        return r['uid'], r['start'], r['sequence']
+
+    decisions = {identity(r) for r in baseline['events']}
+    release = minutes(fresh)
+    for name, state in [('fresh', fresh), ('outage', outage)]:
+        output = tmp_path / name
+        publish(state, output, 'https://example.org', datetime.fromisoformat(state['generated_at']))
+        saved = json.loads((output / 'state.json').read_text())
+        assert {identity(r) for r in saved['events'] if r['phase'] != 'minutes'} == decisions
+        assert minutes(saved)['verified_at'] == release['verified_at']
+        health = json.loads((output / 'health.json').read_text())['categories']['fomc']
+        assert health['count'] == len(decisions) + 1
+        assert health['status'] == ('partial' if name == 'outage' else 'ok')
+        calendar = validate_ics((output / 'calendar.ics').read_bytes(), health['count'])
+        event, = [e for e in calendar.walk('VEVENT') if e['X-EVENT-PHASE'] == 'minutes']
+        assert str(event['uid']) == release['uid']
+        assert str(event['url']) == month_url(DEC)
+        assert event.decoded('dtstart') == datetime(2026, 12, 30, 19, tzinfo=timezone.utc)
+        assert ('X-SOURCE-RETAINED' in event) == (name == 'outage')
+        page_html = BeautifulSoup((output / 'index.html').read_text(), 'html.parser')
+        row, = [r for r in page_html.select('tbody tr') if 'FOMC minutes release' in r.text]
+        assert '2026-12-30 19:00 GMT' in row.text
+        assert 'minutes · confirmed' in row.text
+        assert month_url(DEC) in [a['href'] for a in page_html.select('a[href]')]
