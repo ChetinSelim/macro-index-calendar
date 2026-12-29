@@ -1,10 +1,11 @@
 {
-  "verified_at": "2026-11-02T18:32:34Z",
-  "method": "Reviewed official BLS reference-month tables through web retrieval. Direct runtime ICS and HTML returned HTTP 403. No access-control workaround.",
+  "verified_at": "2026-12-29T22:02:58Z",
+  "method": "Matched BLS reference-month HTML tables against all 28 corresponding BLS calendar times. Annual calendar confirms Eastern Time. This manual review does not establish automated access from production.",
   "sources": [
     "https://www.bls.gov/schedule/news_release/empsit.htm",
     "https://www.bls.gov/schedule/news_release/cpi.htm",
-    "https://www.bls.gov/schedule/2027/home.htm"
+    "https://www.bls.gov/schedule/2027/home.htm",
+    "https://www.bls.gov/schedule/news_release/bls.ics"
   ],
   "timezone_evidence": "Official annual calendar states: All times on calendar are Eastern Time.",
   "releases": {

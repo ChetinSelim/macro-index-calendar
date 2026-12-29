@@ -12,6 +12,11 @@ from src.sources.http import get
 RULE_URL = 'https://www.optionseducation.org/optionsoverview/options-basics'
 HOLIDAY_URL = 'https://www.cboe.com/about/hours/us-options'
 CALENDAR_URL = 'https://www.optionseducation.org/referencelibrary/expiration-calendar'
+# OCC memo 60537, monthly equity/index/cash-settled currency section only.
+# This independently checks the date, never a common settlement time.
+OCC_URL = 'https://infomemo.theocc.com/infomemos?number=60537'
+OCC_2027 = tuple(date(2027, month, day) for month, day in enumerate(
+    (15, 19, 19, 16, 21, 17, 16, 20, 17, 15, 19, 17), start=1))
 REVIEWED_AT = '2026-11-02T18:35:00+00:00'
 
 
@@ -55,18 +60,29 @@ def parse_closures(html: str) -> tuple[set[date], set[int]]:
         if not match:
             continue
         year = int(match[1])
-        table = heading.find_next('table')
-        if table is None:
+        table = heading.find_next(['table', 'h2', 'h3', 'h4'])
+        if table is None or table.name != 'table':
             continue
-        count = 0
+        closed, seen = set(), set()
         for row in table.find_all('tr'):
             cells = [x.get_text(' ', strip=True) for x in row.find_all('td')]
-            if len(cells) >= 3 and cells[2].strip().lower() == 'none':
-                day = datetime.strptime(f'{cells[1]} {year}', '%B %d %Y').date()
-                closures.add(day)
-                count += 1
-        if count >= 8:
+            if not cells:
+                continue
+            if len(cells) < 3:
+                raise ValueError('Truncated Cboe holiday row')
+            day = datetime.strptime(f'{cells[1]} {year}', '%B %d %Y').date()
+            if day in seen:
+                raise ValueError('Duplicate Cboe holiday date')
+            seen.add(day)
+            if cells[2].strip().lower() == 'none':
+                closed.add(day)
+            elif not re.fullmatch(r'\d{2}:\d{2}:\d{2}\s*-\s*\d{2}:\d{2}:\d{2}', cells[2]):
+                raise ValueError('Unknown Cboe trading hours')
+        if len(closed) >= 8:
+            if year in years:
+                raise ValueError('Duplicate Cboe holiday year')
             years.add(year)
+            closures.update(closed)
     if not years:
         raise ValueError('Cboe holiday tables missing or changed')
     return closures, years
@@ -125,5 +141,24 @@ def fetch(today: date, horizon: date) -> list[SourceResult]:
     missing = sorted(set(range(today.year, horizon.year + 1)) - covered)
     if missing:
         notes.append(f'Cboe full-year holiday coverage not parsed for {missing}; those dates use XNYS rules and may change.')
-    return [SourceResult('options', calculate(today, horizon, closures),
-                         [RULE_URL, CALENDAR_URL, HOLIDAY_URL], notes, 'partial', verified_at=verified)]
+    events = calculate(today, horizon, closures)
+    urls = [RULE_URL, CALENDAR_URL, HOLIDAY_URL]
+    if date(2026, 12, 29) <= today <= OCC_2027[-1] and horizon >= OCC_2027[0]:
+        urls.append(OCC_URL)
+        checked = []
+        matched = 0
+        for event in events:
+            if event.start.year == 2027:
+                expected = OCC_2027[event.start.month - 1]
+                if event.start != expected:
+                    notes.append(f'Review required. Calculated {event.start} conflicts with OCC '
+                                 f'memo 60537 ({expected}). Withheld the new calculation.')
+                    continue
+                matched += 1
+            checked.append(event)
+        events = checked
+        if matched:
+            notes.append(f'{matched} monthly dates match the reviewed 2027 OCC schedule '
+                         '(memo 60537, 15 December 2026). Concentration markers remain '
+                         'calculated. The memo was reviewed on 29 December 2026.')
+    return [SourceResult('options', events, urls, notes, 'partial', verified_at=verified)]

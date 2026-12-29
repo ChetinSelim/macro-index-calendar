@@ -72,7 +72,14 @@
     "links": [
       "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-additions-20261211.pdf",
       "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-deletions-20261211.pdf"
-    ]
+    ],
+    "implementation_evidence": {
+      "scope": "cycle",
+      "date": "2026-12-11",
+      "reviewed_on": "2026-12-29",
+      "published_on": "2026-12-11",
+      "url": "https://www.lseg.com/en/about-us/new-at-lseg/apple-reclaims-top-spot-in-the-russell-100-following-the-semi-annual-russell-reconstitution"
+    }
   },
   {
     "index": "MSCI Global Standard",
@@ -114,9 +121,17 @@
     "links": [
       "https://www.msci.com/eqb/gimi/stdindex/MSCI_May26_STPublicList.pdf"
     ],
-    "added": [],
-    "removed": [],
-    "note": "At local close. Open the report for changes by country."
+    "added": [
+      "Circle Internet Group (USA)",
+      "Medline A (USA)",
+      "SharkNinja (USA)"
+    ],
+    "removed": [
+      "AECOM (USA)",
+      "Builders FirstSource (USA)",
+      "DraftKings A (USA)"
+    ],
+    "note": "At local close. Selected US examples. See the report for all countries and securities."
   },
   {
     "index": "MSCI Global Standard",
@@ -125,9 +140,17 @@
     "links": [
       "https://www.msci.com/eqb/gimi/stdindex/MSCI_Feb26_STPublicList.pdf"
     ],
-    "added": [],
-    "removed": [],
-    "note": "At local close. Open the report for changes by country."
+    "added": [
+      "AST SpaceMobile A (USA)",
+      "Coherent (USA)",
+      "Lumentum Holdings (USA)"
+    ],
+    "removed": [
+      "American Financial Group (USA)",
+      "Baxter International (USA)",
+      "Bentley Systems B (USA)"
+    ],
+    "note": "At local close. Selected US examples. See the report for all countries and securities."
   },
   {
     "index": "Russell 3000",
@@ -147,7 +170,14 @@
     "links": [
       "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-additions-20260626.pdf",
       "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-deletions-20260626.pdf"
-    ]
+    ],
+    "implementation_evidence": {
+      "scope": "cycle",
+      "date": "2026-06-26",
+      "reviewed_on": "2026-12-29",
+      "published_on": null,
+      "url": "https://www.lseg.com/en/ftse-russell/russell-reconstitution"
+    }
   },
   {
     "index": "Nasdaq-100",
@@ -163,5 +193,282 @@
     "links": [
       "https://ir.nasdaq.com/node/109851"
     ]
+  },
+  {
+    "index": "S&P 500",
+    "announced": "2026-03-06",
+    "date": "2026-03-23",
+    "added": [
+      "Vertiv Holdings (VRT)",
+      "Lumentum Holdings (LITE)",
+      "Coherent (COHR)",
+      "EchoStar (SATS)"
+    ],
+    "removed": [
+      "Match Group (MTCH)",
+      "Molina Healthcare (MOH)",
+      "Lamb Weston Holdings (LW)",
+      "Paycom Software (PAYC)"
+    ],
+    "links": [
+      "https://press.spglobal.com/2026-03-06-Vertiv-Holdings%2C-Lumentum-Holdings%2C-Coherent%2C-and-EchoStar-Set-to-Join-S-P-500-Others-to-Join-S-P-100%2C-S-P-MidCap-400%2C-and-S-P-SmallCap-600"
+    ],
+    "note": "Before the US open. Quarterly rebalance. Only the S&P 500 rows are shown."
+  },
+  {
+    "index": "S&P 500",
+    "announced": "2026-06-05",
+    "date": "2026-06-22",
+    "added": [
+      "Marvell Technology (MRVL)",
+      "Flex (FLEX)"
+    ],
+    "removed": [
+      "Pool Corp (POOL)",
+      "The Campbell's Company (CPB)"
+    ],
+    "links": [
+      "https://press.spglobal.com/2026-06-05-Marvell-Technology-and-Flex-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600"
+    ],
+    "note": "Before the US open. Quarterly rebalance. Only the S&P 500 rows are shown."
+  },
+  {
+    "index": "S&P 500",
+    "announced": "2026-09-04",
+    "date": "2026-09-21",
+    "added": [
+      "Bloom Energy (BE)",
+      "Everpure (P)",
+      "Illumina (ILMN)"
+    ],
+    "removed": [
+      "Molson Coors Beverage (TAP)",
+      "The Trade Desk (TTD)",
+      "Builders FirstSource (BLDR)"
+    ],
+    "links": [
+      "https://press.spglobal.com/2026-09-04-Bloom-Energy%2C-Illumina%2C-and-Everpure-Set-to-Join-S-P-500-Others-to-Join-S-P-100%2C-S-P-MidCap-400%2C-and-S-P-SmallCap-600"
+    ],
+    "note": "Before the US open. Quarterly rebalance. Only the S&P 500 rows are shown."
+  },
+  {
+    "index": "Nasdaq-100",
+    "announced": "2026-06-11",
+    "date": "2026-06-22",
+    "added": [
+      "Astera Labs (ALAB)",
+      "CoreWeave (CRWV)",
+      "Nebius Group (NBIS)",
+      "Rocket Lab (RKLB)",
+      "Teradyne (TER)"
+    ],
+    "removed": [
+      "Charter Communications (CHTR)",
+      "Cognizant Technology Solutions (CTSH)",
+      "Insmed (INSM)",
+      "Verisk Analytics (VRSK)",
+      "Zscaler (ZS)"
+    ],
+    "links": [
+      "https://ir.nasdaq.com/news-releases/news-release-details/nasdaq-100-indexr-june-2026-quarterly-changes"
+    ],
+    "note": "Quarterly rebalance before market open."
+  },
+  {
+    "index": "Nasdaq-100",
+    "announced": "2026-06-26",
+    "date": "2026-07-07",
+    "added": [
+      "Space Exploration Technologies (SPCX)"
+    ],
+    "removed": [],
+    "links": [
+      "https://ir.nasdaq.com/news-releases/news-release-details/space-exploration-technologies-corporation-join-nasdaq-100"
+    ],
+    "note": "Before market open. The notice names an addition only. No removal is inferred."
+  },
+  {
+    "index": "Nasdaq-100",
+    "announced": "2025-12-12",
+    "date": "2025-12-22",
+    "added": [
+      "Alnylam Pharmaceuticals (ALNY)",
+      "Ferrovial (FER)",
+      "Insmed (INSM)",
+      "Monolithic Power Systems (MPWR)",
+      "Seagate Technology (STX)",
+      "Western Digital (WDC)"
+    ],
+    "removed": [
+      "Biogen (BIIB)",
+      "CDW (CDW)",
+      "GlobalFoundries (GFS)",
+      "Lululemon Athletica (LULU)",
+      "ON Semiconductor (ON)",
+      "The Trade Desk (TTD)"
+    ],
+    "links": [
+      "https://ir.nasdaq.com/node/109786/pdf"
+    ],
+    "note": "Annual reconstitution before market open."
+  },
+  {
+    "index": "S&P 500",
+    "announced": "2026-12-28",
+    "date": "2027-01-04",
+    "added": [
+      "Axiom Solutions International (AXM)"
+    ],
+    "removed": [],
+    "links": [
+      "https://www.prnewswire.com/news-releases/flex-set-to-join-sp-500-ionq-to-join-sp-midcap-400-others-to-join-sp-smallcap-600-302975560.html",
+      "https://press.spglobal.com/2026-12-28-C-O-R-R-E-C-T-I-O-N-S-P-Dow-Jones-Indices"
+    ],
+    "note": "Corrected notice. Axiom is the announced addition from the Flex spin-off. The replacement date for Aptiv is disputed."
+  },
+  {
+    "index": "S&P 500",
+    "announced": "2026-12-28",
+    "date": "2027-01-05",
+    "added": [],
+    "removed": [
+      "Aptiv (APTV)"
+    ],
+    "links": [
+      "https://www.prnewswire.com/news-releases/flex-set-to-join-sp-500-ionq-to-join-sp-midcap-400-others-to-join-sp-smallcap-600-302975560.html",
+      "https://press.spglobal.com/2026-12-28-C-O-R-R-E-C-T-I-O-N-S-P-Dow-Jones-Indices"
+    ],
+    "note": "Date disputed. The corrected notice describes a January 4 replacement, but the S&P 500 deletion row lists January 5. This marker retains the table date pending clarification.",
+    "disputed": true
+  },
+  {
+    "index": "S&P 500",
+    "date": "2026-12-02",
+    "links": [
+      "https://www.prnewswire.com/news-releases/sharkninja-set-to-join-sp-500-others-to-join-sp-midcap-400-and-sp-smallcap-600-302948731.html"
+    ],
+    "announced": "2026-11-23",
+    "added": [
+      "SharkNinja (SN)"
+    ],
+    "removed": [
+      "AES (AES)"
+    ],
+    "note": "S&P DJI notice. See the release for the reason and timing."
+  },
+  {
+    "index": "S&P 500",
+    "date": "2026-11-04",
+    "links": [
+      "https://www.prnewswire.com/news-releases/okta-set-to-join-sp-500-others-to-join-sp-midcap-400-and-sp-smallcap-600-302925405.html"
+    ],
+    "announced": "2026-10-30",
+    "added": [
+      "Okta (OKTA)"
+    ],
+    "removed": [
+      "Kenvue (KVUE)"
+    ],
+    "note": "S&P DJI notice. See the release for the reason and timing."
+  },
+  {
+    "index": "MSCI Global Standard",
+    "announced": "2025-02-11",
+    "date": "2025-02-28",
+    "links": [
+      "https://www.msci.com/eqb/gimi/stdindex/MSCI_Feb25_STPublicList.pdf"
+    ],
+    "added": [
+      "Natera (USA)",
+      "Reddit A (USA)",
+      "United Airlines Holdings (USA)"
+    ],
+    "removed": [
+      "AES (USA)",
+      "APA (USA)",
+      "Celanese (USA)"
+    ],
+    "note": "At local close. Selected US examples. See the report for all countries and securities."
+  },
+  {
+    "index": "MSCI Global Standard",
+    "announced": "2025-05-13",
+    "date": "2025-05-30",
+    "links": [
+      "https://www.msci.com/eqb/gimi/stdindex/MSCI_May25_STPublicList.pdf"
+    ],
+    "added": [],
+    "removed": [
+      "Albemarle (USA)",
+      "Ally Financial (USA)",
+      "Assurant (USA)"
+    ],
+    "note": "At local close. The USA section listed no additions. Selected US removals shown. Other countries are covered in the full report."
+  },
+  {
+    "index": "MSCI Global Standard",
+    "announced": "2025-08-07",
+    "date": "2025-08-26",
+    "links": [
+      "https://www.msci.com/eqb/gimi/stdindex/MSCI_Aug25_STPublicList.pdf"
+    ],
+    "added": [
+      "Affirm Holdings A (USA)",
+      "Rocket Lab (USA)",
+      "SoFi Technologies (USA)"
+    ],
+    "removed": [
+      "Avantor (USA)",
+      "Conagra Brands (USA)",
+      "LKQ (USA)"
+    ],
+    "note": "At local close. Selected US examples. See the report for all countries and securities."
+  },
+  {
+    "index": "MSCI Global Standard",
+    "announced": "2025-11-05",
+    "date": "2025-11-24",
+    "links": [
+      "https://www.msci.com/eqb/gimi/stdindex/MSCI_Nov25_STPublicList.pdf"
+    ],
+    "added": [
+      "Astera Labs (USA)",
+      "Bloom Energy A (USA)",
+      "Ciena (USA)"
+    ],
+    "removed": [
+      "Akamai Technologies (USA)",
+      "Albertsons A (USA)",
+      "Align Technology (USA)"
+    ],
+    "note": "At local close. Selected US examples. See the report for all countries and securities."
+  },
+  {
+    "index": "Russell 3000",
+    "date": "2025-06-27",
+    "announced": "2025-05-23",
+    "added": [
+      "Aardvark Therapeutics (AARD)",
+      "Abeona Therapeutics (ABEO)",
+      "Aclaris Therapeutics (ACRS)"
+    ],
+    "removed": [
+      "1stDibs.com (DIBS)",
+      "374Water (SCWO)",
+      "A.K.A. Brands (AKA)"
+    ],
+    "links": [
+      "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-additions-20250627.pdf",
+      "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-deletions-20250627.pdf",
+      "https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2025/ftse-russell-begins-37th-annual-russell-reconstitution"
+    ],
+    "note": "The May 23 announcement opened preliminary review. Selected names come from the final June 27 lists. Reconstitution after US close, first trading session June 30.",
+    "implementation_evidence": {
+      "scope": "cycle",
+      "date": "2025-06-27",
+      "reviewed_on": "2026-12-29",
+      "published_on": "2025-08-12",
+      "url": "https://www.lseg.com/en/insights/ftse-russell/us-mega-caps-jostled-for-top-spot-at-2025-russell-recon"
+    }
   }
 ]

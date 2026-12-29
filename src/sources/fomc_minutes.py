@@ -70,7 +70,7 @@ def parse_month(html: str, month: date, decisions: dict[date, Event]) -> list[Ev
 
 def append_releases(result, meetings, today, horizon, get):
     """Limit discovery to this and next month. Never project a publication lag."""
-    decisions = {e.start.date(): e for e in meetings}
+    decisions = {e.last_day: e for e in meetings}
     current = today.replace(day=1)
     found = {}
     failed = False

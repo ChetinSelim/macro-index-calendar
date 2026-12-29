@@ -46,7 +46,7 @@ def result_set(fed, other=None):
 
 def test_december_confirmation_preserves_uid_time_and_other_events(monkeypatch):
     calls = mock_sources(monkeypatch)
-    initial = SourceResult('fomc', [e for e in fomc.parse(CALENDAR) if e.start.date() >= NOW.date()])
+    initial = SourceResult('fomc', [e for e in fomc.parse(CALENDAR) if e.last_day >= NOW.date()])
     other = Event('boe-example', 'boe', 'Unrelated policy decision', date(2026,12,17),
                   'https://www.bankofengland.co.uk/', 'Unrelated scheduled event must remain unchanged.')
     before = reconcile(result_set(initial, other), None, NOW, HORIZON)
@@ -66,7 +66,7 @@ def test_december_confirmation_preserves_uid_time_and_other_events(monkeypatch):
     assert str(live['SUMMARY']) == 'FOMC policy decision'
     assert str(live['STATUS']) == 'CONFIRMED'
     assert live.decoded('dtstart') == datetime(2026,12,9,19,tzinfo=ZoneInfo('Europe/London'))
-    january = next(e for e in fed.events if e.start.date() == date(2027,1,27))
+    january = next(e for e in fed.events if e.first_day == date(2027,1,27))
     assert january.certainty == 'provisional'
     assert calls == [fomc.URL, MINUTES_URL]  # HTML preferred; no needless PDF request.
 

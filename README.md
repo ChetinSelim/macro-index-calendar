@@ -21,7 +21,7 @@ The macro/index horizon is the next 18 months. US elections use a separate rolli
 
 | Category | Primary format and scope | Fallback / limitation |
 |---|---|---|
-| FOMC | Federal Reserve meeting-calendar HTML, final meeting day, 14:00 New York | Explicit next-meeting agreement in linked preceding-meeting minutes confirms that date; other advance dates stay provisional |
+| FOMC | Federal Reserve final-day decisions at 14:00 New York. [26–27 October 2027](https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm) is a two-day strategy meeting without a decision. | Explicit next-meeting agreement in linked preceding-meeting minutes confirms that date; other advance dates stay provisional |
 | FOMC minutes | Federal Reserve monthly calendar, explicit release day and New York time matched to a two-day meeting | Current and next month only. No three-week projection. A scheduled release does not confirm the next policy decision. Previously verified upcoming releases are retained on outages. |
 | Bank of England | Official MPC date tables; 12:00 Europe/London | No dates beyond published tables |
 | US Non-Farm Payrolls | Official BLS ICS; Employment Situation | Official HTML, then explicitly dated reviewed official schedule if automated access is blocked |
@@ -84,7 +84,7 @@ The output directory contains `calendar.ics`, `index.html`, `health.json`, `chan
 
 ## Integrity and outage handling
 
-1. Semantic keys identify the reporting month, review cycle or meeting ordinal, not the scheduled date. A date change keeps the same UID and increments `SEQUENCE` and `LAST-MODIFIED`; unchanged events retain their stamps.
+1. Semantic keys identify the reporting month, review cycle or meeting ordinal, not the scheduled date. A date change keeps the same UID and increments `SEQUENCE` and `LAST-MODIFIED`; unchanged events retain their stamps. Changes only to retention labels, BLS fallback review text or the membership history shortcut refresh displayed metadata and `LAST-MODIFIED` without incrementing `SEQUENCE` or adding a schedule revision. Actual provider dates, certainty, constituent changes and other substantive edits still create revisions.
 2. Identical duplicates collapse; conflicting events with the same identity fail validation. Timed events must have an aware timezone, descriptions and HTTPS source links.
 3. Every requested category must return an explicit health result, including zero-coverage categories. Missing or malformed category results fail.
 4. Prior future events are retained during source outages or partial omissions. Older fallback snapshots cannot overwrite newer verified corrections, and calculated projections cannot replace confirmed dates. Retained events are identified in the ICS and health report. Their verification timestamp never advances merely because the generator ran.
@@ -136,6 +136,9 @@ Standard report with a single effective date matching the requested cycle.
 For Cloud checks, allow www.prnewswire.com and ir.nasdaq.com in addition to the
 existing calendar hosts. Network failures preserve previously collected notices.
 
-For a reviewed addition or correction, use the index, effective date and first
-source URL as the record key. Include the announcement date when known, and
-identify illustrative subsets in the note. Only publish provider-supported facts.
+For a new reviewed addition, use the index, effective date and first source
+URL as the initial record key. To correct a date or replace a source link,
+edit the existing seed and set `supersedes` to its original membership UID.
+Include the announcement date when known, and identify illustrative subsets.
+See [membership revision rules](docs/index-sources.md#membership-revisions)
+for identity, evidence and review limits.

@@ -27,6 +27,15 @@ class Event:
     description: str
     certainty: str = 'confirmed'  # confirmed, provisional, calculated
     phase: str = 'announcement'
+    through: date | None = None  # inclusive final day of a multi-day all-day event
+
+    @property
+    def first_day(self):
+        return self.start.date() if isinstance(self.start, datetime) else self.start
+
+    @property
+    def last_day(self):
+        return self.through or self.first_day
 
 @dataclass
 class SourceResult:
@@ -36,3 +45,4 @@ class SourceResult:
     notes: list[str] = field(default_factory=list)
     status: str = 'ok'  # ok, partial, unavailable, pending (verified schedule, no announced future date)
     verified_at: str | None = None  # ISO UTC timestamp for reviewed offline fallback
+    source_issue_date: str | None = None  # Provider's schedule edition, separate from fetch time.

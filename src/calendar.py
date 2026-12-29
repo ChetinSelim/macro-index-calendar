@@ -28,7 +28,8 @@ def build_calendar(records: list[dict], generated_at: datetime) -> bytes:
         item.add('sequence', r['sequence'])
         start = date.fromisoformat(r['start']) if r['all_day'] else datetime.fromisoformat(r['start']).astimezone(LONDON)
         item.add('dtstart', start)
-        item.add('dtend', start + (timedelta(days=1) if r['all_day'] else timedelta(minutes=15)))
+        last = date.fromisoformat(r['through']) if r.get('through') else start
+        item.add('dtend', last + (timedelta(days=1) if r['all_day'] else timedelta(minutes=15)))
         prefix = '' if r['certainty'] == 'confirmed' else f"[{r['certainty'].upper()}] "
         item.add('summary', prefix + r['title'])
         item.add('description', f"{r['description']}\n\nDate status: {r['certainty']}.\nPhase: {r['phase']}.\nSource: {r['source_url']}\n" + ('All-day: no exact official publication time is represented.' if r['all_day'] else 'Times displayed in Europe/London; converted with UK and source-zone daylight-saving rules.') + ('\nRetained from the last verified schedule; live source did not reconfirm this event.' if r.get('retained') else ''))
