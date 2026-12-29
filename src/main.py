@@ -97,6 +97,9 @@ def main():
     membership.enrich(results, archive, config["base_url"])
     state = reconcile(results, previous, now, horizon, category_horizons=horizons)
     state["membership"] = archive
+    if previous is None and not any(e['category'] == 'fomc' and e['phase'] == 'announcement'
+                                    for e in state['events']):
+        raise IntegrityError('Initial publication requires at least one FOMC policy decision')
     if previous is None and any(state['health'][c]['count'] == 0 for c in REQUIRED_EVENT_CATEGORIES):
         raise IntegrityError('Initial publication must contain verified or explicitly labelled fallback events for every category')
     publish(state, args.output, config['base_url'], now)
